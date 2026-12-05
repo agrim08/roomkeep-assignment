@@ -9,12 +9,12 @@ import {
 import { addDays } from "@/lib/dates";
 import type { CheckInInput, NoticeStayInput, TransferStayInput } from "@/schemas/residents";
 import { db } from "@/server/db";
+import { ERROR_CODES } from "@/server/http/error-codes";
 import {
   ConflictError,
-  ERROR_CODES,
   NotFoundError,
   UnprocessableError,
-} from "@/server/http";
+} from "@/server/http/errors";
 
 export interface StayContext {
   userId: string;
