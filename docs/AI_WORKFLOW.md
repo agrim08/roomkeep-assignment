@@ -5,7 +5,7 @@ Method: PRD first, rules in `.cursor/rules`, one phase per chat, plan then appro
 
 | Phase | Prompt summary | What the AI got right | What I corrected by hand | Commits |
 |---|---|---|---|---|
-| 0 Foundation | | | | |
+| 0 Foundation | Scaffold Next.js, shadcn/ui, design tokens, shell, tooling/CI, money & date helpers | Folder structure, CSS tokens, Next.js layout, `money.ts` & `dates.ts` with 29 unit tests | Adjusted `not-found.tsx` and `TopBar.tsx` from Radix `asChild` to Base UI `render` prop; installed `pnpm` globally | `1856c0c`, `d5ade34`, `726dd3e`, `77b9b0e`, `20825bb` |
 | 1 Data and auth | | | | |
 | 2 Inventory | | | | |
 | 3 Residents and stays | | | | |
