@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -54,11 +55,13 @@ export function TopBar({
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56 rounded-[8px]">
-          <DropdownMenuLabel className="font-normal">
-            <p className="text-sm font-medium text-foreground">{userName}</p>
-            {userEmail ? <p className="text-xs text-muted-foreground">{userEmail}</p> : null}
-            <p className="mt-0.5 text-xs text-brass">{userRole}</p>
-          </DropdownMenuLabel>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="font-normal">
+              <p className="text-sm font-medium text-foreground">{userName}</p>
+              {userEmail ? <p className="text-xs text-muted-foreground">{userEmail}</p> : null}
+              <p className="mt-0.5 text-xs text-brass">{userRole}</p>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => signOut({ callbackUrl: "/login" })}>
             <LogOut className="mr-2 h-4 w-4" />
