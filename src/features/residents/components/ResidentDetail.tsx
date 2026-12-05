@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeftRight, CalendarClock, KeyRound, Pencil } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, KeyRound, LogOut, Pencil } from "lucide-react";
 import { EmptyState, ErrorState, Money, StatusBadge, type StatusVariant } from "@/components/common";
 import { PageHeader } from "@/components/layout";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { CheckInDialog } from "./CheckInDialog";
 import { NoticeDialog } from "./NoticeDialog";
 import { ResidentDialog } from "./ResidentDialog";
 import { ResidentLedgerSection } from "./ResidentLedgerSection";
+import { SettlementDialog } from "./SettlementDialog";
 import { TransferDialog } from "./TransferDialog";
 
 const STATUS_VARIANTS: Record<ResidentStatus, { label: string; variant: StatusVariant }> = {
@@ -42,6 +43,7 @@ export function ResidentDetail({ residentId }: ResidentDetailProps) {
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [settlementOpen, setSettlementOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -157,6 +159,15 @@ export function ResidentDetail({ residentId }: ResidentDetailProps) {
                 <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
                 Record notice
               </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-[4px]"
+                onClick={() => setSettlementOpen(true)}
+              >
+                <LogOut className="mr-1.5 h-3.5 w-3.5" />
+                Checkout
+              </Button>
             </div>
           </div>
         </section>
@@ -248,6 +259,11 @@ export function ResidentDetail({ residentId }: ResidentDetailProps) {
             stayId={activeStay.id}
             initialNoticeDate={activeStay.noticeDate}
             initialExitDate={activeStay.expectedExitDate}
+          />
+          <SettlementDialog
+            open={settlementOpen}
+            onOpenChange={setSettlementOpen}
+            stayId={activeStay.id}
           />
         </>
       ) : null}

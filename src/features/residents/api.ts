@@ -7,10 +7,15 @@ import type {
   UpdateResidentInput,
 } from "@/schemas/residents";
 import type {
+  FinalizeSettlementInput,
+  UpsertSettlementDraftInput,
+} from "@/schemas/settlements";
+import type {
   FreeBedOption,
   ResidentDetailData,
   ResidentListItem,
   ResidentsFilters,
+  SettlementDetailsResponse,
 } from "./types";
 
 export async function fetchResidents(filters: ResidentsFilters) {
@@ -48,4 +53,19 @@ export async function transferStayApi(stayId: string, input: TransferStayInput) 
 
 export async function recordNoticeApi(stayId: string, input: NoticeStayInput) {
   return apiFetch(`/api/v1/stays/${stayId}/notice`, { method: "POST", body: input });
+}
+
+export async function fetchSettlementApi(stayId: string) {
+  return apiFetch<SettlementDetailsResponse>(`/api/v1/stays/${stayId}/settlement`);
+}
+
+export async function saveSettlementDraftApi(stayId: string, input: UpsertSettlementDraftInput) {
+  return apiFetch(`/api/v1/stays/${stayId}/settlement`, { method: "PUT", body: input });
+}
+
+export async function finalizeSettlementApi(stayId: string, input: FinalizeSettlementInput) {
+  return apiFetch(`/api/v1/stays/${stayId}/settlement/finalize`, {
+    method: "POST",
+    body: input,
+  });
 }

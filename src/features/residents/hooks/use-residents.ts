@@ -12,13 +12,20 @@ import type {
   TransferStayInput,
   UpdateResidentInput,
 } from "@/schemas/residents";
+import type {
+  FinalizeSettlementInput,
+  UpsertSettlementDraftInput,
+} from "@/schemas/settlements";
 import {
   checkInApi,
   createResidentApi,
   fetchFreeBeds,
   fetchResidentDetail,
   fetchResidents,
+  fetchSettlementApi,
+  finalizeSettlementApi,
   recordNoticeApi,
+  saveSettlementDraftApi,
   transferStayApi,
   updateResidentApi,
 } from "../api";
@@ -128,6 +135,54 @@ export function useRecordNotice() {
     },
     onError: (err) => {
       toast.error(err instanceof ApiError ? err.message : "Could not record notice.");
+    },
+  });
+}
+
+export function useSettlement(stayId: string | null, enabled: boolean) {
+  const { propertyId } = useProperty();
+  return useQuery({
+    queryKey: queryKeys.stays.settlement(propertyId, stayId ?? ""),
+    queryFn: () => fetchSettlementApi(stayId!),
+    enabled: Boolean(propertyId && stayId && enabled),
+  });
+}
+
+export function useSaveSettlementDraft(stayId: string) {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: (input: UpsertSettlementDraftInput) => saveSettlementDraftApi(stayId, input),
+    onSuccess: () => {
+      toast.success("Settlement draft saved");
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.stays.settlement(propertyId, stayId),
+      });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Could not save settlement draft.");
+    },
+  });
+}
+
+export function useFinalizeSettlement(stayId: string) {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: (input: FinalizeSettlementInput) => finalizeSettlementApi(stayId, input),
+    onSuccess: () => {
+      toast.success("Settlement finalized");
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.stays.settlement(propertyId, stayId),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.residents.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.beds.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.payments.all(propertyId) });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Could not finalize settlement.");
     },
   });
 }

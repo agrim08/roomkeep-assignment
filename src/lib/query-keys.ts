@@ -36,4 +36,8 @@ export const queryKeys = {
       ["payments", propertyId, "list", filters ?? {}] as const,
     detail: (id: string) => ["payments", "detail", id] as const,
   },
+  stays: {
+    settlement: (propertyId: string | null, stayId: string) =>
+      ["stays", propertyId, "settlement", stayId] as const,
+  },
 };

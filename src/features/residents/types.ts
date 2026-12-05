@@ -57,3 +57,27 @@ export interface ResidentsFilters {
   q?: string;
   status?: ResidentStatus;
 }
+
+export interface SettlementDetailsResponse {
+  stayId: string;
+  stayStatus: "ACTIVE" | "ENDED";
+  bedLabel: string;
+  resident: { id: string; fullName: string };
+  depositHeld: number;
+  outstandingDues: number;
+  settlement: {
+    id: string;
+    status: "DRAFT" | "FINALIZED";
+    depositHeld: number;
+    duesAdjusted: number;
+    totalDeductions: number;
+    refundable: number;
+    finalizedAt: string | null;
+    lines: {
+      id: string;
+      label: string;
+      amount: number;
+      reason: string;
+    }[];
+  } | null;
+}
