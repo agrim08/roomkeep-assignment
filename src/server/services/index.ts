@@ -8,3 +8,10 @@ export {
 } from "./properties.service";
 export { createRoom, listRooms, updateRoom } from "./rooms.service";
 export { blockBed, createBed, listBeds, unblockBed, updateBed } from "./beds.service";
+export {
+  createResident,
+  getResidentById,
+  listResidents,
+  updateResident,
+} from "./residents.service";
+export { checkIn, recordNotice, transferStay } from "./stays.service";
