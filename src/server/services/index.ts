@@ -30,3 +30,8 @@ export {
   recordPayment,
   reversePayment,
 } from "./payments.service";
+export {
+  finalizeSettlement,
+  getSettlement,
+  upsertSettlementDraft,
+} from "./settlements.service";
