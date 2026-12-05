@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, Users } from "lucide-react";
 import { EmptyState, ErrorState, Money, StatusBadge, type StatusVariant } from "@/components/common";
@@ -23,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useResidentsList } from "../hooks/use-residents";
 import type { ResidentsFilters, ResidentStatus } from "../types";
 import { ResidentDialog } from "./ResidentDialog";
@@ -46,6 +47,24 @@ export function ResidentsList() {
   };
 
   const { data, isLoading, isError, error, refetch } = useResidentsList(filters);
+
+  const [searchInput, setSearchInput] = useState(filters.q ?? "");
+  const debouncedSearch = useDebouncedValue(searchInput, 450);
+
+  useEffect(() => {
+    const currentQ = searchParams.get("q") ?? "";
+    const nextQ = debouncedSearch.trim();
+    if (currentQ === nextQ) return;
+    const next = new URLSearchParams(searchParams.toString());
+    if (nextQ) {
+      next.set("q", nextQ);
+    } else {
+      next.delete("q");
+    }
+    next.set("page", "1");
+    const qs = next.toString();
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+  }, [debouncedSearch, pathname, searchParams]);
 
   function updateParams(updates: Record<string, string | null>) {
     const next = new URLSearchParams(searchParams.toString());
@@ -78,8 +97,8 @@ export function ResidentsList() {
           type="search"
           placeholder="Search by name or phone"
           className="rounded-[4px] bg-surface sm:max-w-xs"
-          defaultValue={filters.q ?? ""}
-          onChange={(e) => updateParams({ q: e.target.value.trim() || null, page: "1" })}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
         />
 
         <Select

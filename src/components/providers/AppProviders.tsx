@@ -22,6 +22,7 @@ interface PropertyContextValue {
   properties: AccessibleProperty[];
   propertyId: string | null;
   activeProperty: AccessibleProperty | null;
+  userRole: string;
   setPropertyId: (id: string) => void;
 }
 
@@ -40,9 +41,10 @@ export function useProperty() {
 interface AppProvidersProps {
   children: ReactNode;
   properties: AccessibleProperty[];
+  userRole?: string;
 }
 
-export function AppProviders({ children, properties }: AppProvidersProps) {
+export function AppProviders({ children, properties, userRole = "STAFF" }: AppProvidersProps) {
   const router = useRouter();
   const [queryClient] = useState(
     () =>
@@ -107,6 +109,7 @@ export function AppProviders({ children, properties }: AppProvidersProps) {
           properties,
           propertyId,
           activeProperty,
+          userRole,
           setPropertyId,
         }}
       >

@@ -250,6 +250,18 @@ async function seedPropertyResidentsAndBilling(params: {
       }
     }
   }
+  // Keep invoiceSeq and receiptSeq in sync with seeded records so new runs/payments never collide.
+  const [invoiceCount, paymentCount] = await Promise.all([
+    prisma.invoice.count({ where: { propertyId } }),
+    prisma.payment.count({ where: { propertyId } }),
+  ]);
+  await prisma.property.update({
+    where: { id: propertyId },
+    data: {
+      invoiceSeq: invoiceCount,
+      receiptSeq: paymentCount,
+    },
+  });
 }
 
 async function main() {

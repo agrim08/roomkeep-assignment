@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BedDouble, Pencil, Plus } from "lucide-react";
 import { EmptyState, ErrorState, Money } from "@/components/common";
@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useRoomsBoard, useUnblockBed } from "../hooks/use-inventory";
 import type { BedItem, RoomsFilters, RoomWithBeds } from "../types";
 import { BedDialog } from "./BedDialog";
@@ -40,6 +41,23 @@ export function OccupancyBoard() {
   const [editingRoom, setEditingRoom] = useState<RoomWithBeds | null>(null);
   const [bedDialogRoom, setBedDialogRoom] = useState<RoomWithBeds | null>(null);
   const [blockingBed, setBlockingBed] = useState<{ item: BedItem; roomName: string } | null>(null);
+
+  const [searchInput, setSearchInput] = useState(filters.q ?? "");
+  const debouncedSearch = useDebouncedValue(searchInput, 450);
+
+  useEffect(() => {
+    const currentQ = searchParams.get("q") ?? "";
+    const nextQ = debouncedSearch.trim();
+    if (currentQ === nextQ) return;
+    const next = new URLSearchParams(searchParams.toString());
+    if (nextQ) {
+      next.set("q", nextQ);
+    } else {
+      next.delete("q");
+    }
+    const qs = next.toString();
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
+  }, [debouncedSearch, pathname, searchParams]);
 
   function updateFilter(key: string, value: string | null) {
     const next = new URLSearchParams(searchParams.toString());
@@ -111,8 +129,8 @@ export function OccupancyBoard() {
           type="search"
           placeholder="Filter by room, bed, or resident"
           className="rounded-[4px] bg-surface sm:max-w-xs"
-          defaultValue={filters.q ?? ""}
-          onChange={(e) => updateFilter("q", e.target.value.trim() || null)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
         />
 
         <Select

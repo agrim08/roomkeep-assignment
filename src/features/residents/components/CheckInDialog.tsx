@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,6 +71,9 @@ export function CheckInDialog({
     },
   });
 
+  const selectedBedId = useWatch({ control, name: "bedId" });
+  const selectedBed = freeBeds.find((b) => b.id === selectedBedId);
+
   useEffect(() => {
     if (open) {
       const firstBed = freeBeds[0];
@@ -127,7 +130,11 @@ export function CheckInDialog({
                   <SelectTrigger className="w-full rounded-[4px]">
                     <SelectValue
                       placeholder={bedsLoading ? "Loading free beds..." : "Select a bed"}
-                    />
+                    >
+                      {selectedBed
+                        ? `${selectedBed.roomName}/${selectedBed.label} (${formatINR(selectedBed.monthlyRent)}/mo)`
+                        : undefined}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="rounded-[8px]">
                     {freeBeds.map((bed) => (

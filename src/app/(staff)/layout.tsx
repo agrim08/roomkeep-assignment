@@ -20,7 +20,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
   const me = await getMe(user);
 
   return (
-    <AppProviders properties={me.properties}>
+    <AppProviders properties={me.properties} userRole={me.role}>
       <AppShell userName={me.name} userEmail={me.email} userRole={me.role}>
         {children}
       </AppShell>
