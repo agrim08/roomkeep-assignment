@@ -4,14 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BedDouble,
-  ClipboardList,
   CreditCard,
   FileText,
   KeyRound,
   LayoutDashboard,
-  Megaphone,
-  Receipt,
-  ShieldCheck,
   Users,
   Wrench,
 } from "lucide-react";
@@ -29,11 +25,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Residents", href: "/residents", icon: Users },
   { label: "Billing", href: "/billing", icon: FileText },
   { label: "Payments", href: "/payments", icon: CreditCard },
-  { label: "Expenses", href: "/expenses", icon: Receipt },
   { label: "Complaints", href: "/complaints", icon: Wrench },
-  { label: "Announcements", href: "/announcements", icon: Megaphone },
-  { label: "Staff", href: "/staff", icon: ShieldCheck },
-  { label: "Audit log", href: "/audit-log", icon: ClipboardList },
 ];
 
 interface SidebarProps {

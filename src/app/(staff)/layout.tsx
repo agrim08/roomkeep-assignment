@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout";
+import { AppProviders } from "@/components/providers/AppProviders";
 import { getSessionUser } from "@/server/auth";
+import { getMe } from "@/server/services/me.service";
 
 export default async function StaffLayout({ children }: { children: ReactNode }) {
   let user;
@@ -15,9 +17,13 @@ export default async function StaffLayout({ children }: { children: ReactNode })
     redirect("/portal");
   }
 
+  const me = await getMe(user);
+
   return (
-    <AppShell userName={user.name} userEmail={user.email} userRole={user.role}>
-      {children}
-    </AppShell>
+    <AppProviders properties={me.properties}>
+      <AppShell userName={me.name} userEmail={me.email} userRole={me.role}>
+        {children}
+      </AppShell>
+    </AppProviders>
   );
 }

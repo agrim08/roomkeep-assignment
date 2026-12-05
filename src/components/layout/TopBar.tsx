@@ -1,7 +1,7 @@
 "use client";
 
 import { signOut } from "next-auth/react";
-import { Building2, ChevronDown, LogOut, Menu, User } from "lucide-react";
+import { ChevronDown, LogOut, Menu, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PropertySwitcher } from "./PropertySwitcher";
 
 interface TopBarProps {
   onOpenMobileNav: () => void;
@@ -27,7 +28,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6">
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <Button
           type="button"
           variant="ghost"
@@ -39,11 +40,7 @@ export function TopBar({
           <Menu className="h-5 w-5" />
         </Button>
 
-        <div className="flex items-center gap-2 rounded-[4px] border border-border bg-background px-2.5 py-1.5 text-sm text-foreground">
-          <Building2 className="h-4 w-4 text-brass" />
-          <span className="font-medium">All properties</span>
-          <span className="hidden text-xs text-muted-foreground sm:inline">(Phase 2)</span>
-        </div>
+        <PropertySwitcher />
       </div>
 
       <DropdownMenu>
