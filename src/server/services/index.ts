@@ -15,3 +15,18 @@ export {
   updateResident,
 } from "./residents.service";
 export { checkIn, recordNotice, transferStay } from "./stays.service";
+export {
+  addInvoiceAdjustment,
+  computeInvoiceAmounts,
+  getInvoiceById,
+  listInvoices,
+  runMonthlyBilling,
+  voidInvoice,
+} from "./billing.service";
+export {
+  getPaymentById,
+  getResidentLedger,
+  listPayments,
+  recordPayment,
+  reversePayment,
+} from "./payments.service";
