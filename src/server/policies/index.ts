@@ -1,2 +1,1 @@
-// Role -> permission policy map (Phase 1).
-export {};
+export { getPermissionsForRole, hasPermission, type Permission } from "./permissions";
