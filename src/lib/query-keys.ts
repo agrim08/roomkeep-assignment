@@ -20,5 +20,20 @@ export const queryKeys = {
       ["residents", propertyId, "list", filters ?? {}] as const,
     detail: (propertyId: string | null, id: string) =>
       ["residents", propertyId, "detail", id] as const,
+    ledger: (propertyId: string | null, id: string) =>
+      ["residents", propertyId, "ledger", id] as const,
+  },
+  invoices: {
+    all: (propertyId: string | null) => ["invoices", propertyId] as const,
+    list: (propertyId: string | null, filters?: Record<string, unknown>) =>
+      ["invoices", propertyId, "list", filters ?? {}] as const,
+    detail: (propertyId: string | null, id: string) =>
+      ["invoices", propertyId, "detail", id] as const,
+  },
+  payments: {
+    all: (propertyId: string | null) => ["payments", propertyId] as const,
+    list: (propertyId: string | null, filters?: Record<string, unknown>) =>
+      ["payments", propertyId, "list", filters ?? {}] as const,
+    detail: (id: string) => ["payments", "detail", id] as const,
   },
 };

@@ -22,6 +22,7 @@ import type { ResidentStatus } from "../types";
 import { CheckInDialog } from "./CheckInDialog";
 import { NoticeDialog } from "./NoticeDialog";
 import { ResidentDialog } from "./ResidentDialog";
+import { ResidentLedgerSection } from "./ResidentLedgerSection";
 import { TransferDialog } from "./TransferDialog";
 
 const STATUS_VARIANTS: Record<ResidentStatus, { label: string; variant: StatusVariant }> = {
@@ -221,6 +222,8 @@ export function ResidentDetail({ residentId }: ResidentDetailProps) {
           </div>
         )}
       </section>
+
+      <ResidentLedgerSection residentId={resident.id} />
 
       <ResidentDialog open={editOpen} onOpenChange={setEditOpen} resident={resident} />
 
