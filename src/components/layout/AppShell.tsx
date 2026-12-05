@@ -7,9 +7,12 @@ import { TopBar } from "./TopBar";
 
 interface AppShellProps {
   children: ReactNode;
+  userName?: string;
+  userEmail?: string;
+  userRole?: string;
 }
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, userName, userEmail, userRole }: AppShellProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   return (
@@ -28,7 +31,12 @@ export function AppShell({ children }: AppShellProps) {
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar onOpenMobileNav={() => setMobileNavOpen(true)} />
+        <TopBar
+          onOpenMobileNav={() => setMobileNavOpen(true)}
+          userName={userName}
+          userEmail={userEmail}
+          userRole={userRole}
+        />
         <main className="flex-1 px-4 py-6 sm:px-6">{children}</main>
       </div>
     </div>
