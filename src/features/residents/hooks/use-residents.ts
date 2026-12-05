@@ -1,0 +1,133 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useProperty } from "@/components/providers/AppProviders";
+import { ApiError } from "@/lib/api-client";
+import { queryKeys } from "@/lib/query-keys";
+import type {
+  CheckInInput,
+  CreateResidentInput,
+  NoticeStayInput,
+  TransferStayInput,
+  UpdateResidentInput,
+} from "@/schemas/residents";
+import {
+  checkInApi,
+  createResidentApi,
+  fetchFreeBeds,
+  fetchResidentDetail,
+  fetchResidents,
+  recordNoticeApi,
+  transferStayApi,
+  updateResidentApi,
+} from "../api";
+import type { ResidentsFilters } from "../types";
+
+export function useResidentsList(filters: ResidentsFilters) {
+  const { propertyId } = useProperty();
+  return useQuery({
+    queryKey: queryKeys.residents.list(propertyId, filters as Record<string, unknown>),
+    queryFn: () => fetchResidents(filters),
+    enabled: Boolean(propertyId),
+  });
+}
+
+export function useResidentDetail(id: string) {
+  const { propertyId } = useProperty();
+  return useQuery({
+    queryKey: queryKeys.residents.detail(propertyId, id),
+    queryFn: () => fetchResidentDetail(id),
+    enabled: Boolean(propertyId && id),
+  });
+}
+
+export function useFreeBeds(enabled: boolean) {
+  const { propertyId } = useProperty();
+  return useQuery({
+    queryKey: queryKeys.beds.list(propertyId, { occupancy: "FREE" }),
+    queryFn: fetchFreeBeds,
+    enabled: Boolean(propertyId && enabled),
+  });
+}
+
+export function useCreateResident() {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: (input: CreateResidentInput) => createResidentApi(input),
+    onSuccess: () => {
+      toast.success("Resident added");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.residents.all(propertyId) });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Could not add resident.");
+    },
+  });
+}
+
+export function useUpdateResident(residentId: string) {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: (input: UpdateResidentInput) => updateResidentApi(residentId, input),
+    onSuccess: () => {
+      toast.success("Resident updated");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.residents.all(propertyId) });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Could not update resident.");
+    },
+  });
+}
+
+export function useCheckIn() {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: (input: CheckInInput) => checkInApi(input),
+    onSuccess: () => {
+      toast.success("Resident checked in");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.residents.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.beds.all(propertyId) });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Check-in failed.");
+    },
+  });
+}
+
+export function useTransferStay() {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: ({ stayId, input }: { stayId: string; input: TransferStayInput }) =>
+      transferStayApi(stayId, input),
+    onSuccess: () => {
+      toast.success("Bed transferred");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.residents.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.all(propertyId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.beds.all(propertyId) });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Transfer failed.");
+    },
+  });
+}
+
+export function useRecordNotice() {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: ({ stayId, input }: { stayId: string; input: NoticeStayInput }) =>
+      recordNoticeApi(stayId, input),
+    onSuccess: () => {
+      toast.success("Notice recorded");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.residents.all(propertyId) });
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Could not record notice.");
+    },
+  });
+}

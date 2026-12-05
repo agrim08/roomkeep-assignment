@@ -1,0 +1,59 @@
+export type ResidentStatus = "ACTIVE" | "FORMER" | "PENDING";
+
+export interface ResidentListItem {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  status: ResidentStatus;
+  idType: string;
+  idLast4: string;
+  activeStay: {
+    id: string;
+    bedId: string;
+    bedLabel: string;
+    monthlyRent: number;
+    startDate: string;
+  } | null;
+}
+
+export interface StayRecord {
+  id: string;
+  bedId: string;
+  bedLabel: string;
+  startDate: string;
+  endDate: string | null;
+  monthlyRent: number;
+  depositAmount: number;
+  noticeDate: string | null;
+  expectedExitDate: string | null;
+  status: "ACTIVE" | "ENDED";
+}
+
+export interface ResidentDetailData {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  emergencyName: string;
+  emergencyPhone: string;
+  idType: string;
+  idLast4: string;
+  status: ResidentStatus;
+  stays: StayRecord[];
+}
+
+export interface FreeBedOption {
+  id: string;
+  roomId: string;
+  roomName: string;
+  floor: string;
+  monthlyRent: number;
+  label: string;
+}
+
+export interface ResidentsFilters {
+  page?: number;
+  q?: string;
+  status?: ResidentStatus;
+}

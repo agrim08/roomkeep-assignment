@@ -1,0 +1,192 @@
+"use client";
+
+import { useEffect } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm } from "react-hook-form";
+import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { todayIST } from "@/lib/dates";
+import { formatINR, paiseToRupees, rupeesToPaise } from "@/lib/money";
+import { useFreeBeds, useTransferStay } from "../hooks/use-residents";
+
+const transferFormSchema = z.object({
+  newBedId: z.string().min(1, "Select a target bed."),
+  transferDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date."),
+  monthlyRentRupees: z.coerce.number().positive("Rent must be greater than 0."),
+});
+
+type TransferFormValues = z.input<typeof transferFormSchema>;
+
+interface TransferDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  stayId: string;
+  currentBedLabel: string;
+}
+
+export function TransferDialog({
+  open,
+  onOpenChange,
+  stayId,
+  currentBedLabel,
+}: TransferDialogProps) {
+  const { data: freeBedsData, isLoading: bedsLoading } = useFreeBeds(open);
+  const transferStay = useTransferStay();
+  const freeBeds = freeBedsData?.data ?? [];
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setValue,
+    formState: { errors },
+  } = useForm<TransferFormValues>({
+    resolver: zodResolver(transferFormSchema),
+    defaultValues: {
+      newBedId: "",
+      transferDate: todayIST(),
+      monthlyRentRupees: 8500,
+    },
+  });
+
+  useEffect(() => {
+    if (open) {
+      const firstBed = freeBeds[0];
+      reset({
+        newBedId: firstBed?.id ?? "",
+        transferDate: todayIST(),
+        monthlyRentRupees: firstBed ? paiseToRupees(firstBed.monthlyRent) : 8500,
+      });
+    }
+  }, [open, freeBeds.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function handleBedChange(nextBedId: string | null) {
+    if (!nextBedId) return;
+    setValue("newBedId", nextBedId);
+    const bed = freeBeds.find((b) => b.id === nextBedId);
+    if (bed) {
+      setValue("monthlyRentRupees", paiseToRupees(bed.monthlyRent));
+    }
+  }
+
+  async function onSubmit(raw: TransferFormValues) {
+    const parsed = transferFormSchema.parse(raw);
+    await transferStay.mutateAsync({
+      stayId,
+      input: {
+        newBedId: parsed.newBedId,
+        transferDate: parsed.transferDate,
+        monthlyRent: rupeesToPaise(parsed.monthlyRentRupees),
+      },
+    });
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="rounded-[8px] sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-heading">Transfer bed</DialogTitle>
+          <DialogDescription>
+            Move from {currentBedLabel} to a free bed atomically. Rent snapshot updates from the
+            transfer date.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>New bed</Label>
+            <Controller
+              control={control}
+              name="newBedId"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={handleBedChange} disabled={bedsLoading}>
+                  <SelectTrigger className="w-full rounded-[4px]">
+                    <SelectValue
+                      placeholder={bedsLoading ? "Loading free beds..." : "Select a bed"}
+                    />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-[8px]">
+                    {freeBeds.map((bed) => (
+                      <SelectItem key={bed.id} value={bed.id}>
+                        {bed.roomName}/{bed.label} ({formatINR(bed.monthlyRent)}/mo)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            {errors.newBedId ? (
+              <p className="text-xs text-status-danger">{errors.newBedId.message}</p>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="tr-date">Transfer date</Label>
+              <Input
+                id="tr-date"
+                type="date"
+                className="tabular-nums-data rounded-[4px]"
+                {...register("transferDate")}
+              />
+              {errors.transferDate ? (
+                <p className="text-xs text-status-danger">{errors.transferDate.message}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="tr-rent">New monthly rent (INR)</Label>
+              <Input
+                id="tr-rent"
+                type="number"
+                step="1"
+                className="tabular-nums-data rounded-[4px]"
+                {...register("monthlyRentRupees")}
+              />
+              {errors.monthlyRentRupees ? (
+                <p className="text-xs text-status-danger">{errors.monthlyRentRupees.message}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-[4px]"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={transferStay.isPending || freeBeds.length === 0}
+              className="rounded-[4px]"
+            >
+              {transferStay.isPending ? "Transferring..." : "Transfer bed"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
