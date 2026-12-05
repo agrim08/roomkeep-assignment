@@ -1,2 +1,2 @@
-// Domain services (Phase 1+).
-export {};
+export { checkHealth } from "./health.service";
+export { getMe } from "./me.service";

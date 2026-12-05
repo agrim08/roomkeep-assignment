@@ -103,6 +103,18 @@ function zodIssuesToDetails(issues: z.core.$ZodIssue[]) {
   }));
 }
 
+export function route<TParams = Record<string, string>>(
+  options: PublicRouteOptions<TParams>
+): (request: NextRequest, context?: NextRouteParams<TParams>) => Promise<NextResponse>;
+
+export function route<
+  TBody = unknown,
+  TQuery = unknown,
+  TParams = Record<string, string>,
+>(
+  options: AuthenticatedRouteOptions<TBody, TQuery, TParams>
+): (request: NextRequest, context?: NextRouteParams<TParams>) => Promise<NextResponse>;
+
 export function route<
   TBody = unknown,
   TQuery = unknown,
