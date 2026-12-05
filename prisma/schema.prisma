@@ -1,0 +1,446 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  ACCOUNTANT
+  MAINTENANCE
+  RESIDENT
+}
+
+enum BedStatus {
+  AVAILABLE
+  BLOCKED
+}
+
+enum ResidentStatus {
+  ACTIVE
+  FORMER
+  PENDING
+}
+
+enum StayStatus {
+  ACTIVE
+  ENDED
+}
+
+enum InvoiceLineKind {
+  RENT
+  ADJUSTMENT
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  DEPOSIT_ADJUSTMENT
+}
+
+enum DepositEntryType {
+  COLLECTED
+  DEDUCTED
+  REFUNDED
+  ADJUSTED_TO_DUES
+}
+
+enum SettlementStatus {
+  DRAFT
+  FINALIZED
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  REOPENED
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ComplaintEventType {
+  CREATED
+  ASSIGNED
+  STATUS_CHANGED
+  COMMENT
+}
+
+enum AnnouncementAudience {
+  ALL
+  RESIDENTS
+  STAFF
+}
+
+model Organization {
+  id         String     @id @default(cuid())
+  name       String
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
+  properties Property[]
+  users      User[]
+  residents  Resident[]
+  auditLogs  AuditLog[]
+}
+
+model Property {
+  id                      String          @id @default(cuid())
+  organizationId          String
+  name                    String
+  code                    String
+  address                 String
+  dueDaysAfterPeriodStart Int             @default(5)
+  invoiceSeq              Int             @default(0)
+  receiptSeq              Int             @default(0)
+  archivedAt              DateTime?       @db.Timestamptz(3)
+  createdAt               DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime        @updatedAt @db.Timestamptz(3)
+  organization            Organization    @relation(fields: [organizationId], references: [id])
+  staffProperties         StaffProperty[]
+  rooms                   Room[]
+  beds                    Bed[]
+  residents               Resident[]
+  stays                   Stay[]
+  invoices                Invoice[]
+  payments                Payment[]
+  complaints              Complaint[]
+  expenses                Expense[]
+  announcements           Announcement[]
+  auditLogs               AuditLog[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model User {
+  id                   String           @id @default(cuid())
+  organizationId       String
+  email                String           @unique
+  name                 String
+  passwordHash         String
+  role                 UserRole
+  isActive             Boolean          @default(true)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
+  organization         Organization     @relation(fields: [organizationId], references: [id])
+  staffProperties      StaffProperty[]
+  resident             Resident?
+  recordedPayments     Payment[]        @relation("PaymentRecordedBy")
+  depositEntries       DepositEntry[]   @relation("DepositEntryCreatedBy")
+  preparedSettlements  Settlement[]     @relation("SettlementPreparedBy")
+  finalizedSettlements Settlement[]     @relation("SettlementFinalizedBy")
+  assignedComplaints   Complaint[]      @relation("ComplaintAssignedTo")
+  complaintEvents      ComplaintEvent[]
+  expenses             Expense[]
+  announcements        Announcement[]
+  auditLogs            AuditLog[]
+
+  @@index([organizationId, role])
+}
+
+model StaffProperty {
+  userId     String
+  propertyId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, propertyId])
+}
+
+model Room {
+  id          String      @id @default(cuid())
+  propertyId  String
+  name        String
+  floor       String
+  type        String
+  monthlyRent Int
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  property    Property    @relation(fields: [propertyId], references: [id])
+  beds        Bed[]
+  complaints  Complaint[]
+
+  @@unique([propertyId, name])
+}
+
+model Bed {
+  id          String    @id @default(cuid())
+  roomId      String
+  propertyId  String
+  label       String
+  status      BedStatus @default(AVAILABLE)
+  blockReason String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  room        Room      @relation(fields: [roomId], references: [id])
+  property    Property  @relation(fields: [propertyId], references: [id])
+  stays       Stay[]
+
+  @@unique([roomId, label])
+  @@index([propertyId, status])
+}
+
+model Resident {
+  id             String         @id @default(cuid())
+  organizationId String
+  propertyId     String
+  userId         String?        @unique
+  fullName       String
+  phone          String
+  email          String?
+  emergencyName  String
+  emergencyPhone String
+  idType         String
+  idLast4        String
+  status         ResidentStatus @default(PENDING)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  property       Property       @relation(fields: [propertyId], references: [id])
+  user           User?          @relation(fields: [userId], references: [id])
+  stays          Stay[]
+  invoices       Invoice[]
+  payments       Payment[]
+  complaints     Complaint[]
+
+  @@index([organizationId, propertyId, status])
+}
+
+model Stay {
+  id               String         @id @default(cuid())
+  residentId       String
+  bedId            String
+  propertyId       String
+  startDate        DateTime       @db.Date
+  endDate          DateTime?      @db.Date
+  monthlyRent      Int
+  depositAmount    Int
+  noticeDate       DateTime?      @db.Date
+  expectedExitDate DateTime?      @db.Date
+  status           StayStatus     @default(ACTIVE)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  resident         Resident       @relation(fields: [residentId], references: [id])
+  bed              Bed            @relation(fields: [bedId], references: [id])
+  property         Property       @relation(fields: [propertyId], references: [id])
+  invoiceLines     InvoiceLine[]
+  depositEntries   DepositEntry[]
+  settlement       Settlement?
+
+  @@index([propertyId, status])
+}
+
+model Invoice {
+  id                 String              @id @default(cuid())
+  propertyId         String
+  residentId         String
+  period             DateTime            @db.Date
+  number             String              @unique
+  dueDate            DateTime            @db.Date
+  voidedAt           DateTime?           @db.Timestamptz(3)
+  voidReason         String?
+  createdAt          DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @db.Timestamptz(3)
+  property           Property            @relation(fields: [propertyId], references: [id])
+  resident           Resident            @relation(fields: [residentId], references: [id])
+  lines              InvoiceLine[]
+  paymentAllocations PaymentAllocation[]
+
+  @@unique([residentId, period])
+  @@index([propertyId, period])
+}
+
+model InvoiceLine {
+  id          String          @id @default(cuid())
+  invoiceId   String
+  stayId      String?
+  kind        InvoiceLineKind
+  description String
+  amount      Int
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  stay        Stay?           @relation(fields: [stayId], references: [id])
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id             String              @id @default(cuid())
+  propertyId     String
+  residentId     String
+  amount         Int
+  method         PaymentMethod
+  reference      String?
+  receivedOn     DateTime            @db.Date
+  receiptNumber  String              @unique
+  idempotencyKey String              @unique
+  requestHash    String
+  reversedAt     DateTime?           @db.Timestamptz(3)
+  reverseReason  String?
+  recordedById   String
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+  property       Property            @relation(fields: [propertyId], references: [id])
+  resident       Resident            @relation(fields: [residentId], references: [id])
+  recordedBy     User                @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+  allocations    PaymentAllocation[]
+
+  @@index([residentId])
+  @@index([propertyId, receivedOn])
+}
+
+model PaymentAllocation {
+  id        String  @id @default(cuid())
+  paymentId String
+  invoiceId String
+  amount    Int
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice   Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([paymentId])
+  @@index([invoiceId])
+}
+
+model DepositEntry {
+  id          String           @id @default(cuid())
+  stayId      String
+  type        DepositEntryType
+  amount      Int
+  method      PaymentMethod?
+  note        String?
+  createdById String
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  stay        Stay             @relation(fields: [stayId], references: [id])
+  createdBy   User             @relation("DepositEntryCreatedBy", fields: [createdById], references: [id])
+
+  @@index([stayId])
+}
+
+model Settlement {
+  id              String           @id @default(cuid())
+  stayId          String           @unique
+  status          SettlementStatus @default(DRAFT)
+  depositHeld     Int
+  duesAdjusted    Int              @default(0)
+  totalDeductions Int              @default(0)
+  refundable      Int
+  preparedById    String
+  finalizedById   String?
+  finalizedAt     DateTime?        @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  stay            Stay             @relation(fields: [stayId], references: [id])
+  preparedBy      User             @relation("SettlementPreparedBy", fields: [preparedById], references: [id])
+  finalizedBy     User?            @relation("SettlementFinalizedBy", fields: [finalizedById], references: [id])
+  lines           SettlementLine[]
+}
+
+model SettlementLine {
+  id           String     @id @default(cuid())
+  settlementId String
+  label        String
+  amount       Int
+  reason       String
+  settlement   Settlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+
+  @@index([settlementId])
+}
+
+model Complaint {
+  id           String            @id @default(cuid())
+  propertyId   String
+  residentId   String
+  roomId       String?
+  category     String
+  title        String
+  description  String
+  priority     ComplaintPriority @default(MEDIUM)
+  status       ComplaintStatus   @default(OPEN)
+  assignedToId String?
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+  property     Property          @relation(fields: [propertyId], references: [id])
+  resident     Resident          @relation(fields: [residentId], references: [id])
+  room         Room?             @relation(fields: [roomId], references: [id])
+  assignedTo   User?             @relation("ComplaintAssignedTo", fields: [assignedToId], references: [id])
+  events       ComplaintEvent[]
+
+  @@index([propertyId, status])
+  @@index([assignedToId])
+}
+
+model ComplaintEvent {
+  id          String             @id @default(cuid())
+  complaintId String
+  actorId     String
+  type        ComplaintEventType
+  fromStatus  ComplaintStatus?
+  toStatus    ComplaintStatus?
+  note        String
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  complaint   Complaint          @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  actor       User               @relation(fields: [actorId], references: [id])
+
+  @@index([complaintId, createdAt])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  propertyId  String
+  category    String
+  vendor      String?
+  amount      Int
+  spentOn     DateTime @db.Date
+  note        String?
+  createdById String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  property    Property @relation(fields: [propertyId], references: [id])
+  createdBy   User     @relation(fields: [createdById], references: [id])
+
+  @@index([propertyId, spentOn])
+}
+
+model Announcement {
+  id          String               @id @default(cuid())
+  propertyId  String
+  title       String
+  body        String
+  audience    AnnouncementAudience @default(ALL)
+  createdById String
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @db.Timestamptz(3)
+  property    Property             @relation(fields: [propertyId], references: [id])
+  createdBy   User                 @relation(fields: [createdById], references: [id])
+
+  @@index([propertyId, createdAt])
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  propertyId     String?
+  actorId        String
+  action         String
+  entityType     String
+  entityId       String
+  reason         String?
+  before         Json?
+  after          Json?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  property       Property?    @relation(fields: [propertyId], references: [id])
+  actor          User         @relation(fields: [actorId], references: [id])
+
+  @@index([organizationId, createdAt])
+}
