@@ -1,0 +1,30 @@
+---
+description: Frontend module structure, data fetching, forms and state conventions
+globs: src/features/**,src/components/**,src/app/**/*.tsx,src/lib/**
+alwaysApply: false
+---
+# Frontend rules
+
+## Structure
+- `src/app/**/page.tsx` are thin server components: layout, auth guard, metadata, then render a feature component. No fetching logic or large JSX in pages.
+- Each domain is a module: `src/features/<feature>/{components,hooks,api.ts,types.ts,index.ts}`. Import from the feature's `index.ts` only; never reach into another feature's internals.
+- Shared UI lives in `src/components/{ui,layout,common}`. If it is used by two features, it moves to `common`.
+- Components are small and single-purpose (under ~150 lines). Extract hooks for logic, keep JSX declarative.
+
+## Data
+- All HTTP goes through `src/lib/api-client.ts` (typed fetch, unwraps `{data,meta}`, throws `ApiError` with `code`, `message`, `details`, attaches `x-property-id` and `Idempotency-Key` where needed).
+- Server state with TanStack Query. Query keys come from `src/lib/query-keys.ts`. Mutations invalidate precisely, not globally.
+- Filters, page and sort live in the URL search params so views are shareable and refresh-safe.
+
+## Forms
+- React Hook Form + `zodResolver` using the **same schema** from `src/schemas`. Show field errors from both client validation and API `details`.
+- Disable submit while pending; preserve input on failure; toast uses the same verb as the button ("Recording payment" -> "Payment recorded").
+- Financial/destructive actions use `ConfirmDialog` stating the effect and amount.
+
+## States (mandatory for every data view)
+Loading skeleton that matches the layout, empty state with a next action, error state with retry. 401 redirects to login; 403 shows a clear "not allowed" screen.
+
+## Hygiene
+- Server Components by default; add `"use client"` only where needed.
+- No inline money math: use `lib/money.ts`. No `new Date()` string formatting inline: use `lib/dates.ts`.
+- Accessibility: label every input, visible focus, keyboard reachable dialogs, semantic table markup, `aria-live` for toasts and async status.

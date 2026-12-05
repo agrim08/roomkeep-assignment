@@ -1,0 +1,16 @@
+---
+description: Testing strategy and conventions (Vitest, Playwright)
+globs: tests/**,**/*.test.ts,**/*.spec.ts
+alwaysApply: false
+---
+# Testing rules
+- Pyramid: unit (pure logic) > integration (services against real Postgres) > API contract > few E2E.
+- Every service function ships with tests for: happy path, validation failure, permission denial, and at least one edge case from PRD section 9.
+- Integration tests use a dedicated test database (`DATABASE_URL_TEST`), reset between tests via truncate or per-test transaction helpers in `tests/helpers`. Never mock Prisma for financial or allocation logic.
+- Must-have cases are listed in PRD section 12. Concurrency tests use `Promise.all` with 5 parallel attempts and assert exactly one success.
+- Proration tests are table-driven (month length, join day, exit day, leap year Feb 2028, same-day join/exit).
+- API tests call route handlers with real `Request` objects and assert status code AND the response envelope shape.
+- Isolation tests: two properties, two residents; assert 404 on cross-scope reads and 401 for deactivated users.
+- Playwright: 4 flows from PRD section 12, using seeded demo users, stable `data-testid`/role selectors, no arbitrary sleeps.
+- Test names state behaviour: `rejects overpayment with 422 OVERPAYMENT`.
+- A failing test is fixed or consciously changed with an explanation in the commit. Never delete tests to go green.

@@ -1,0 +1,31 @@
+---
+description: API design, service layer, auth, errors, idempotency and Prisma conventions
+globs: src/server/**,src/app/api/**,src/schemas/**,prisma/**
+alwaysApply: false
+---
+# API and server rules
+
+## Layers
+- `src/app/api/v1/**/route.ts` is thin: wrap with `route({ permission, handler })`, parse input with a Zod schema, call one service function, return via `ok()/created()/list()`. No Prisma calls and no business logic in route files.
+- `src/server/services/*.service.ts` hold all business logic and Prisma access. They take a typed `ctx` (`{ user, organizationId, propertyId }`) plus validated input. They throw `AppError` subclasses, never `Response` objects.
+- Multi-step writes use `prisma.$transaction`. Audit entries are written inside the same transaction.
+
+## Contract (see PRD 7)
+- Success: `{ data, meta? }`. Error: `{ error: { code, message, details?, requestId } }`. Never return any other shape.
+- Status codes: 200/201/204, 400 malformed, 401 unauthenticated or deactivated, 403 role denied, 404 missing OR out of scope, 409 state conflict, 422 validation/business rule, 500 unexpected.
+- Error codes are UPPER_SNAKE constants in one file (`server/http/error-codes.ts`). Messages are human-readable and say how to fix the problem.
+- Lists: `page`, `pageSize` (max 100), `q`, `sort=field:dir`. Always return `meta.total`. No unbounded queries.
+- `POST` that creates returns 201 with `Location`. Use `POST /resource/:id/action` for state transitions (`/void`, `/reverse`, `/finalize`), not PATCH with magic fields.
+
+## Auth and scope
+- Every handler resolves the user from the session **and re-checks `isActive` in the DB**. Property scope comes from the `x-property-id` header and is verified against the user's access.
+- Permissions live in `server/policies/permissions.ts` as a role -> permission map. Handlers declare a permission; they never check role strings inline.
+- Every query on tenant data includes `organizationId` and (where relevant) `propertyId`. Resident queries also filter by the resident's own id.
+- Out-of-scope reads return 404, not 403.
+
+## Data integrity
+- Money: integer paise only. Dates: date-only for business dates, timestamptz for events.
+- Invariants are enforced in the database too: partial unique indexes (one ACTIVE stay per bed and per resident), unique `(residentId, period)` on invoices, unique `idempotencyKey` on payments, unique `stayId` on settlements.
+- Financial rows are append-only: void/reverse with a reason, never delete or edit amounts.
+- `Idempotency-Key` is required on `POST /payments`. Replay returns the original response; same key with a different body returns 409.
+- Validate env with Zod at startup. Never log secrets or password hashes.

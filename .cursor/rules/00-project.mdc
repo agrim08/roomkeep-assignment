@@ -1,0 +1,17 @@
+---
+description: Project scope, phase discipline and git workflow for Roomkeep
+alwaysApply: true
+---
+# Project rules
+- Read `docs/PRD.md` before planning any work. It is the source of truth. Section 4 (out of scope) is binding.
+- Work phase by phase (PRD section 14). Start each phase with a written plan and wait for approval.
+- Stack is fixed: Next.js App Router, TypeScript strict, Tailwind + shadcn/ui, Prisma + Postgres, Auth.js Credentials (JWT), Zod, React Hook Form, TanStack Query, Vitest, Playwright, pnpm. Do not add libraries without asking.
+- No `any`, no `// @ts-ignore`, no unused code, no commented-out code, no TODOs left behind.
+- Naming: files kebab-case, components PascalCase, functions camelCase, DB columns camelCase via Prisma, constants UPPER_SNAKE.
+
+## Git
+- Conventional Commits: `feat|fix|refactor|test|docs|chore(scope): imperative summary`.
+- One logical change per commit. Typical phase = 5 to 10 commits. Order: schema/migration, schemas, service + tests, route, UI, polish.
+- Before each commit run `pnpm typecheck && pnpm lint && pnpm test`. Never commit a red build.
+- Never commit `.env`, secrets, or generated files that are gitignored.
+- After a phase: push, confirm the Vercel deploy is green, then log in `docs/AI_WORKFLOW.md`.

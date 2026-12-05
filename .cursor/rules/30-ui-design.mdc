@@ -1,0 +1,36 @@
+---
+description: Visual design system and anti-generic UI rules for Roomkeep
+globs: src/app/**/*.tsx,src/components/**,src/features/**/components/**,src/app/globals.css,tailwind.config.*
+alwaysApply: false
+---
+# UI design rules (the "key-board" system)
+
+Concept: a hostel runs on key hooks, brass tags and register books. The **occupancy board** is the one memorable element; everything else stays quiet, dense and legible. Spend boldness there only.
+
+## Tokens (define as CSS variables, map in Tailwind, never hardcode hex in components)
+- bg `#EDF0F3`, surface `#FFFFFF`, ink `#14181F`, navy `#0E1B2C` (sidebar, primary button), brass `#A8741A` (active nav marker, focus ring, bed-tag accent), border `#D5DAE1`.
+- status: success `#2F7D4F`, warning `#B7791F`, danger `#B42318`, info `#1F5FA8`.
+- Fonts via `next/font`: **Archivo** (semi-condensed, 600) for headings, **Public Sans** for UI/body. Tabular numerals on all money and counts.
+
+## Do
+- Vary radius by role: inputs and tags 4px, panels 8px. 1px borders instead of shadows.
+- Dense tables: sticky header, right-aligned money, row click to detail, filters above.
+- Bed tile = key tag: label, resident name or "Free", text status. Never colour-only; blocked uses a diagonal hatch.
+- Sentence case. Buttons name the action ("Record payment", "Finalize settlement"). Errors explain what happened and how to fix it. Empty states invite the next action.
+- Motion only in response to an action (dialog, sheet, toast). Honour `prefers-reduced-motion`.
+- One layout language: same page header, same filter bar, same table, same dialog everywhere.
+
+## Do not (these read as AI-generated)
+- No purple/blue gradients, glassmorphism, glow, big soft shadows on every card.
+- No cream background with serif display and terracotta accent. No near-black with acid accent.
+- No identical rounded cards chopping content into a grid of equal boxes.
+- No tracked-out ALL-CAPS eyebrow labels, no "Label · Label · Label" meta strings, no "→" on links, no emoji, no decorative numbering (01/02/03) unless the content is a sequence.
+- No "Welcome back!" fluff, lorem ipsum or fake testimonials. Use real hostel copy and realistic seed data (Indian names, room codes like A-101).
+- No hero sections, no marketing chrome inside the app.
+
+## Layout
+- Staff app: left sidebar (navy) with text labels, top bar with property switcher and user menu, content max-width fluid. Resident portal: single column, mobile-first, large touch targets (40px+).
+- Test at 375px, 768px and 1280px. Nothing scrolls horizontally except wide tables inside their own container.
+
+## Process
+Before building a screen, sketch it in ASCII in the plan, check it against the Do/Do-not lists, then build. After building, review for one thing to remove.
