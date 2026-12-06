@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { SearchableSelect } from "@/components/common";
 import { useProperty } from "@/components/providers/AppProviders";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +29,7 @@ import { apiFetchList } from "@/lib/api-client";
 import { todayIST } from "@/lib/dates";
 import { rupeesToPaise } from "@/lib/money";
 import { queryKeys } from "@/lib/query-keys";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useRecordPayment } from "../hooks/use-payments";
 
 const paymentFormSchema = z.object({
@@ -54,13 +56,22 @@ export function RecordPaymentDialog({
   const { propertyId } = useProperty();
   const recordPayment = useRecordPayment();
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [residentSearch, setResidentSearch] = useState("");
+  const debouncedResidentSearch = useDebouncedValue(residentSearch.trim(), 250);
+  const [cachedResidentLabel, setCachedResidentLabel] = useState<string | undefined>(undefined);
 
-  const { data: residentsData } = useQuery({
-    queryKey: queryKeys.residents.list(propertyId, { pageSize: 100 }),
-    queryFn: () =>
-      apiFetchList<{ id: string; fullName: string; phone: string }>(
-        "/api/v1/residents?pageSize=100"
-      ),
+  const { data: residentsData, isFetching: residentsLoading } = useQuery({
+    queryKey: queryKeys.residents.list(propertyId, {
+      pageSize: 50,
+      q: debouncedResidentSearch,
+    }),
+    queryFn: () => {
+      const params = new URLSearchParams({ pageSize: "50" });
+      if (debouncedResidentSearch) params.set("q", debouncedResidentSearch);
+      return apiFetchList<{ id: string; fullName: string; phone: string }>(
+        `/api/v1/residents?${params.toString()}`
+      );
+    },
     enabled: open && Boolean(propertyId) && !defaultResidentId,
   });
 
@@ -88,15 +99,24 @@ export function RecordPaymentDialog({
 
   useEffect(() => {
     if (open) {
+      const firstResident = residents[0];
       reset({
-        residentId: defaultResidentId ?? residents[0]?.id ?? "",
+        residentId: defaultResidentId ?? firstResident?.id ?? "",
         amountRupees: 0,
         method: "UPI",
         reference: "",
         receivedOn: todayIST(),
       });
     }
-  }, [open, defaultResidentId, residents.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, defaultResidentId, !debouncedResidentSearch && residents.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setResidentSearch("");
+      setCachedResidentLabel(undefined);
+    }
+    onOpenChange(nextOpen);
+  }
 
   async function onSubmit(raw: PaymentFormValues) {
     const parsed = paymentFormSchema.parse(raw);
@@ -119,7 +139,7 @@ export function RecordPaymentDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="rounded-[8px] sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading">Record payment</DialogTitle>
@@ -136,22 +156,28 @@ export function RecordPaymentDialog({
                 control={control}
                 name="residentId"
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger className="w-full rounded-[4px]">
-                      <SelectValue placeholder="Select a resident">
-                        {selectedResident
-                          ? `${selectedResident.fullName} (${selectedResident.phone})`
-                          : undefined}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="rounded-[8px]">
-                      {residents.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.fullName} ({r.phone})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <SearchableSelect
+                    value={field.value}
+                    selectedLabel={
+                      selectedResident
+                        ? `${selectedResident.fullName} (${selectedResident.phone})`
+                        : cachedResidentLabel
+                    }
+                    onValueChange={(val, opt) => {
+                      field.onChange(val);
+                      setCachedResidentLabel(opt.label);
+                    }}
+                    options={residents.map((r) => ({
+                      value: r.id,
+                      label: `${r.fullName} (${r.phone})`,
+                    }))}
+                    placeholder={residentsLoading ? "Loading residents..." : "Select a resident"}
+                    searchPlaceholder="Search resident name or phone..."
+                    searchValue={residentSearch}
+                    onSearchChange={setResidentSearch}
+                    isLoading={residentsLoading}
+                    emptyText="No matching residents."
+                  />
                 )}
               />
               {errors.residentId ? (

@@ -24,8 +24,9 @@ export async function fetchComplaintDetail(id: string) {
   return apiFetch<ComplaintDetailData>(`/api/v1/complaints/${id}`);
 }
 
-export async function fetchComplaintAssignees() {
-  return apiFetch<ComplaintAssignee[]>("/api/v1/complaints/assignees");
+export async function fetchComplaintAssignees(q?: string) {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : "";
+  return apiFetch<ComplaintAssignee[]>(`/api/v1/complaints/assignees${qs}`);
 }
 
 export async function assignComplaintApi(id: string, input: AssignComplaintInput) {

@@ -133,15 +133,27 @@ export async function getComplaintById(ctx: ComplaintContext, complaintId: strin
 export async function listComplaintAssignees(ctx: {
   organizationId: string;
   propertyId: string;
+  q?: string;
 }) {
   return db.user.findMany({
     where: {
       organizationId: ctx.organizationId,
       isActive: true,
       role: { in: [UserRole.OWNER, UserRole.ADMIN, UserRole.MAINTENANCE] },
-      OR: [
-        { role: UserRole.OWNER },
-        { staffProperties: { some: { propertyId: ctx.propertyId } } },
+      AND: [
+        {
+          OR: [
+            { role: UserRole.OWNER },
+            { staffProperties: { some: { propertyId: ctx.propertyId } } },
+          ],
+        },
+        ...(ctx.q
+          ? [
+              {
+                name: { contains: ctx.q, mode: "insensitive" as const },
+              },
+            ]
+          : []),
       ],
     },
     select: { id: true, name: true, role: true },

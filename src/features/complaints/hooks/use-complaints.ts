@@ -38,11 +38,11 @@ export function useComplaintDetail(id: string | null) {
   });
 }
 
-export function useComplaintAssignees(enabled: boolean) {
+export function useComplaintAssignees(enabled: boolean, q?: string) {
   const { propertyId } = useProperty();
   return useQuery({
-    queryKey: queryKeys.complaints.assignees(propertyId),
-    queryFn: fetchComplaintAssignees,
+    queryKey: queryKeys.complaints.assignees(propertyId, q),
+    queryFn: () => fetchComplaintAssignees(q),
     enabled: Boolean(propertyId && enabled),
   });
 }

@@ -49,11 +49,11 @@ export function useResidentDetail(id: string) {
   });
 }
 
-export function useFreeBeds(enabled: boolean) {
+export function useFreeBeds(enabled: boolean, q?: string) {
   const { propertyId } = useProperty();
   return useQuery({
-    queryKey: queryKeys.beds.list(propertyId, { occupancy: "FREE" }),
-    queryFn: fetchFreeBeds,
+    queryKey: queryKeys.beds.list(propertyId, { occupancy: "FREE", q: q ?? "" }),
+    queryFn: () => fetchFreeBeds(q),
     enabled: Boolean(propertyId && enabled),
   });
 }

@@ -46,7 +46,8 @@ export const queryKeys = {
       ["complaints", propertyId, "list", filters ?? {}] as const,
     detail: (propertyId: string | null, id: string) =>
       ["complaints", propertyId, "detail", id] as const,
-    assignees: (propertyId: string | null) => ["complaints", propertyId, "assignees"] as const,
+    assignees: (propertyId: string | null, q?: string) =>
+      ["complaints", propertyId, "assignees", q ?? ""] as const,
   },
   portal: {
     stay: ["portal", "stay"] as const,

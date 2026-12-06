@@ -31,8 +31,10 @@ export async function fetchResidentDetail(id: string) {
   return apiFetch<ResidentDetailData>(`/api/v1/residents/${id}`);
 }
 
-export async function fetchFreeBeds() {
-  return apiFetchList<FreeBedOption>("/api/v1/beds?occupancy=FREE&pageSize=100");
+export async function fetchFreeBeds(q?: string) {
+  const params = new URLSearchParams({ occupancy: "FREE", pageSize: "50" });
+  if (q) params.set("q", q);
+  return apiFetchList<FreeBedOption>(`/api/v1/beds?${params.toString()}`);
 }
 
 export async function createResidentApi(input: CreateResidentInput) {

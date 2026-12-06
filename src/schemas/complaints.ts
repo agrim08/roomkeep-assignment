@@ -23,6 +23,10 @@ export const listComplaintsQuerySchema = z.object({
   q: z.string().trim().optional(),
 });
 
+export const listComplaintAssigneesQuerySchema = z.object({
+  q: z.string().trim().optional(),
+});
+
 export const assignComplaintSchema = z.object({
   assignedToId: z.string().trim().min(1, "Select a staff member."),
 });

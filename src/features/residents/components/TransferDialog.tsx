@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { SearchableSelect } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,15 +16,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { todayIST } from "@/lib/dates";
 import { formatINR, paiseToRupees, rupeesToPaise } from "@/lib/money";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useFreeBeds, useTransferStay } from "../hooks/use-residents";
 
 const transferFormSchema = z.object({
@@ -47,9 +42,15 @@ export function TransferDialog({
   stayId,
   currentBedLabel,
 }: TransferDialogProps) {
-  const { data: freeBedsData, isLoading: bedsLoading } = useFreeBeds(open);
+  const [bedSearch, setBedSearch] = useState("");
+  const debouncedBedSearch = useDebouncedValue(bedSearch.trim(), 250);
+  const { data: freeBedsData, isFetching: bedsLoading } = useFreeBeds(
+    open,
+    debouncedBedSearch || undefined
+  );
   const transferStay = useTransferStay();
   const freeBeds = freeBedsData?.data ?? [];
+  const [cachedBedLabel, setCachedBedLabel] = useState<string | undefined>(undefined);
 
   const {
     register,
@@ -79,11 +80,20 @@ export function TransferDialog({
         monthlyRentRupees: firstBed ? paiseToRupees(firstBed.monthlyRent) : 8500,
       });
     }
-  }, [open, freeBeds.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, !debouncedBedSearch && freeBeds.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function handleBedChange(nextBedId: string | null) {
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setBedSearch("");
+      setCachedBedLabel(undefined);
+    }
+    onOpenChange(nextOpen);
+  }
+
+  function handleBedChange(nextBedId: string, label?: string) {
     if (!nextBedId) return;
     setValue("newBedId", nextBedId);
+    if (label) setCachedBedLabel(label);
     const bed = freeBeds.find((b) => b.id === nextBedId);
     if (bed) {
       setValue("monthlyRentRupees", paiseToRupees(bed.monthlyRent));
@@ -104,7 +114,7 @@ export function TransferDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="rounded-[8px] sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading">Transfer bed</DialogTitle>
@@ -121,24 +131,25 @@ export function TransferDialog({
               control={control}
               name="newBedId"
               render={({ field }) => (
-                <Select value={field.value} onValueChange={handleBedChange} disabled={bedsLoading}>
-                  <SelectTrigger className="w-full rounded-[4px]">
-                    <SelectValue
-                      placeholder={bedsLoading ? "Loading free beds..." : "Select a bed"}
-                    >
-                      {selectedBed
-                        ? `${selectedBed.roomName}/${selectedBed.label} (${formatINR(selectedBed.monthlyRent)}/mo)`
-                        : undefined}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-[8px]">
-                    {freeBeds.map((bed) => (
-                      <SelectItem key={bed.id} value={bed.id}>
-                        {bed.roomName}/{bed.label} ({formatINR(bed.monthlyRent)}/mo)
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  value={field.value}
+                  selectedLabel={
+                    selectedBed
+                      ? `${selectedBed.roomName}/${selectedBed.label} (${formatINR(selectedBed.monthlyRent)}/mo)`
+                      : cachedBedLabel
+                  }
+                  onValueChange={(val, opt) => handleBedChange(val, opt.label)}
+                  options={freeBeds.map((bed) => ({
+                    value: bed.id,
+                    label: `${bed.roomName}/${bed.label} (${formatINR(bed.monthlyRent)}/mo)`,
+                  }))}
+                  placeholder={bedsLoading ? "Loading free beds..." : "Select a bed"}
+                  searchPlaceholder="Search room or bed (e.g. A-103)..."
+                  searchValue={bedSearch}
+                  onSearchChange={setBedSearch}
+                  isLoading={bedsLoading}
+                  emptyText="No matching free beds."
+                />
               )}
             />
             {errors.newBedId ? (

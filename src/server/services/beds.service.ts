@@ -10,6 +10,13 @@ import { ConflictError, ERROR_CODES, NotFoundError } from "@/server/http";
 import type { PropertyContext } from "./rooms.service";
 
 export async function listBeds(ctx: PropertyContext, query: ListBedsQuery) {
+  const searchParts = query.q
+    ? query.q
+        .split(/[\/\s]+/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+    : [];
+
   const where: Prisma.BedWhereInput = {
     propertyId: ctx.propertyId,
     ...(query.roomId ? { roomId: query.roomId } : {}),
@@ -27,6 +34,16 @@ export async function listBeds(ctx: PropertyContext, query: ListBedsQuery) {
           OR: [
             { label: { contains: query.q, mode: "insensitive" } },
             { room: { name: { contains: query.q, mode: "insensitive" } } },
+            ...(searchParts.length >= 2
+              ? [
+                  {
+                    AND: [
+                      { room: { name: { contains: searchParts[0], mode: "insensitive" as const } } },
+                      { label: { contains: searchParts.slice(1).join("/"), mode: "insensitive" as const } },
+                    ],
+                  },
+                ]
+              : []),
           ],
         }
       : {}),

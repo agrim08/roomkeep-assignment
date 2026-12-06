@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { StatusBadge, type StatusVariant } from "@/components/common";
+import { SearchableSelect, StatusBadge, type StatusVariant } from "@/components/common";
 import { useProperty } from "@/components/providers/AppProviders";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   useAddComplaintComment,
   useAssignComplaint,
@@ -51,8 +52,15 @@ export function ComplaintDetailDialog({
   const { userRole } = useProperty();
   const canAssign = userRole === "OWNER" || userRole === "ADMIN";
 
+  const [assigneeSearch, setAssigneeSearch] = useState("");
+  const debouncedAssigneeSearch = useDebouncedValue(assigneeSearch.trim(), 250);
+  const [cachedAssigneeLabel, setCachedAssigneeLabel] = useState<string | undefined>(undefined);
+
   const { data: complaint, isLoading } = useComplaintDetail(complaintId);
-  const { data: assignees } = useComplaintAssignees(Boolean(complaintId) && canAssign);
+  const { data: assignees, isFetching: assigneesLoading } = useComplaintAssignees(
+    Boolean(complaintId) && canAssign,
+    debouncedAssigneeSearch || undefined
+  );
   const assignMutation = useAssignComplaint(complaintId ?? "");
   const statusMutation = useUpdateComplaintStatus(complaintId ?? "");
   const commentMutation = useAddComplaintComment(complaintId ?? "");
@@ -66,6 +74,12 @@ export function ComplaintDetailDialog({
 
   const effectiveAssigneeId = assigneeId || complaint?.assignedTo?.id || assignees?.[0]?.id || "";
   const selectedAssignee = assignees?.find((a) => a.id === effectiveAssigneeId);
+  const selectedAssigneeLabel = selectedAssignee
+    ? `${selectedAssignee.name} (${selectedAssignee.role})`
+    : cachedAssigneeLabel ??
+      (complaint?.assignedTo
+        ? `${complaint.assignedTo.name} (${complaint.assignedTo.role})`
+        : undefined);
 
   async function handleAssign() {
     if (!effectiveAssigneeId) return;
@@ -126,29 +140,29 @@ export function ComplaintDetailDialog({
                 {complaint.description}
               </p>
 
-              {canAssign && assignees && assignees.length > 0 ? (
+              {canAssign && (assigneesLoading || (assignees && assignees.length > 0) || assigneeSearch) ? (
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="min-w-[200px] flex-1 space-y-1">
                     <Label className="text-xs">Assign staff</Label>
-                    <Select
+                    <SearchableSelect
                       value={effectiveAssigneeId}
-                      onValueChange={(val) => setAssigneeId(val ?? "")}
-                    >
-                      <SelectTrigger className="h-8 w-full rounded-[4px]">
-                        <SelectValue placeholder="Select staff">
-                          {selectedAssignee
-                            ? `${selectedAssignee.name} (${selectedAssignee.role})`
-                            : undefined}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent className="rounded-[8px]">
-                        {assignees.map((a) => (
-                          <SelectItem key={a.id} value={a.id}>
-                            {a.name} ({a.role})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      selectedLabel={selectedAssigneeLabel}
+                      onValueChange={(val, opt) => {
+                        setAssigneeId(val);
+                        setCachedAssigneeLabel(opt.label);
+                      }}
+                      options={(assignees ?? []).map((a) => ({
+                        value: a.id,
+                        label: `${a.name} (${a.role})`,
+                      }))}
+                      placeholder={assigneesLoading ? "Loading staff..." : "Select staff"}
+                      searchPlaceholder="Search staff name..."
+                      searchValue={assigneeSearch}
+                      onSearchChange={setAssigneeSearch}
+                      isLoading={assigneesLoading}
+                      emptyText="No matching staff."
+                      className="h-8 text-xs"
+                    />
                   </div>
                   <Button
                     type="button"
