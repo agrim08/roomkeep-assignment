@@ -46,7 +46,9 @@ export {
 export {
   createMyComplaint,
   getMyLedger,
+  getMyPaymentById,
   getMyStay,
   listMyComplaints,
   reopenMyComplaint,
 } from "./portal.service";
+export { getDashboardSummary } from "./dashboard.service";
