@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CreditCard, Plus, Printer, RotateCcw } from "lucide-react";
+import { CreditCard, Lock, Plus, Printer, RotateCcw } from "lucide-react";
 import { ConfirmDialog, EmptyState, ErrorState, Money, StatusBadge } from "@/components/common";
 import { PageHeader } from "@/components/layout";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -50,7 +50,12 @@ export function PaymentsView() {
   };
 
   const { userRole } = useProperty();
-  const { data, isLoading, isError, error, refetch } = usePaymentsList(filters);
+  const canAccessPayments =
+    userRole === "OWNER" || userRole === "ADMIN" || userRole === "ACCOUNTANT";
+  const { data, isLoading, isError, error, refetch } = usePaymentsList(
+    filters,
+    canAccessPayments
+  );
   const reversePayment = useReversePayment();
 
   const [searchInput, setSearchInput] = useState(filters.q ?? "");
@@ -94,7 +99,12 @@ export function PaymentsView() {
         title="Payments"
         description="Record offline collections, view receipts, and manage reversals."
         actions={
-          <Button type="button" className="rounded-[4px]" onClick={() => setRecordOpen(true)}>
+          <Button
+            type="button"
+            className="rounded-[4px]"
+            disabled={!canAccessPayments}
+            onClick={() => setRecordOpen(true)}
+          >
             <Plus className="mr-1.5 h-4 w-4" />
             Record payment
           </Button>
@@ -106,12 +116,14 @@ export function PaymentsView() {
           type="search"
           placeholder="Search receipt #, ref, or resident"
           className="rounded-[4px] bg-surface sm:max-w-xs"
+          disabled={!canAccessPayments}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
 
         <Select
           value={filters.method ?? "ALL"}
+          disabled={!canAccessPayments}
           onValueChange={(val) => updateParams({ method: val, page: "1" })}
         >
           <SelectTrigger className="w-full rounded-[4px] bg-surface sm:w-48">
@@ -127,7 +139,13 @@ export function PaymentsView() {
         </Select>
       </div>
 
-      {isLoading ? (
+      {!canAccessPayments ? (
+        <EmptyState
+          icon={<Lock className="h-5 w-5" />}
+          title="Not allowed"
+          description="Only Owner, Admin, and Accountant roles can view or record payments."
+        />
+      ) : isLoading ? (
         <div className="space-y-3 rounded-[8px] border border-border bg-surface p-4">
           {[1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-10 w-full rounded-[4px]" />

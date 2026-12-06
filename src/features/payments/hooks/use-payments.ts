@@ -15,12 +15,12 @@ import {
 } from "../api";
 import type { PaymentsFilters } from "../types";
 
-export function usePaymentsList(filters: PaymentsFilters) {
+export function usePaymentsList(filters: PaymentsFilters, enabled = true) {
   const { propertyId } = useProperty();
   return useQuery({
     queryKey: queryKeys.payments.list(propertyId, filters as Record<string, unknown>),
     queryFn: () => fetchPayments(filters),
-    enabled: Boolean(propertyId),
+    enabled: Boolean(propertyId) && enabled,
   });
 }
 

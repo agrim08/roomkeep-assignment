@@ -15,12 +15,12 @@ import {
 } from "../api";
 import type { InvoicesFilters } from "../types";
 
-export function useInvoicesList(filters: InvoicesFilters) {
+export function useInvoicesList(filters: InvoicesFilters, enabled = true) {
   const { propertyId } = useProperty();
   return useQuery({
     queryKey: queryKeys.invoices.list(propertyId, filters as Record<string, unknown>),
     queryFn: () => fetchInvoices(filters),
-    enabled: Boolean(propertyId),
+    enabled: Boolean(propertyId) && enabled,
   });
 }
 

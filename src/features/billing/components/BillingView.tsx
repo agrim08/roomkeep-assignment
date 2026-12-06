@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FileText, Play } from "lucide-react";
+import { FileText, Lock, Play } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -62,7 +62,12 @@ export function BillingView() {
   };
 
   const { userRole } = useProperty();
-  const { data, isLoading, isError, error, refetch } = useInvoicesList(filters);
+  const canAccessBilling =
+    userRole === "OWNER" || userRole === "ADMIN" || userRole === "ACCOUNTANT";
+  const { data, isLoading, isError, error, refetch } = useInvoicesList(
+    filters,
+    canAccessBilling
+  );
   const runBilling = useRunBilling();
 
   const [searchInput, setSearchInput] = useState(filters.q ?? "");
@@ -105,6 +110,7 @@ export function BillingView() {
             <Input
               type="month"
               value={runPeriod}
+              disabled={!canAccessBilling}
               onChange={(e) => setRunPeriod(e.target.value)}
               aria-label="Billing period"
               className="tabular-nums-data h-9 w-40 rounded-[4px] bg-surface"
@@ -112,7 +118,7 @@ export function BillingView() {
             <Button
               type="button"
               className="rounded-[4px]"
-              disabled={!runPeriod || runBilling.isPending}
+              disabled={!canAccessBilling || !runPeriod || runBilling.isPending}
               onClick={() => setConfirmRunOpen(true)}
             >
               <Play className="mr-1.5 h-4 w-4" />
@@ -127,6 +133,7 @@ export function BillingView() {
           type="search"
           placeholder="Search invoice # or resident"
           className="rounded-[4px] bg-surface sm:max-w-xs"
+          disabled={!canAccessBilling}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
@@ -135,12 +142,14 @@ export function BillingView() {
           type="month"
           aria-label="Filter by period"
           className="tabular-nums-data w-full rounded-[4px] bg-surface sm:w-44"
+          disabled={!canAccessBilling}
           value={filters.period ?? ""}
           onChange={(e) => updateParams({ period: e.target.value || null, page: "1" })}
         />
 
         <Select
           value={filters.status ?? "ALL"}
+          disabled={!canAccessBilling}
           onValueChange={(val) => updateParams({ status: val, page: "1" })}
         >
           <SelectTrigger className="w-full rounded-[4px] bg-surface sm:w-44">
@@ -157,7 +166,13 @@ export function BillingView() {
         </Select>
       </div>
 
-      {isLoading ? (
+      {!canAccessBilling ? (
+        <EmptyState
+          icon={<Lock className="h-5 w-5" />}
+          title="Not allowed"
+          description="Only Owner, Admin, and Accountant roles can view or run billing."
+        />
+      ) : isLoading ? (
         <div className="space-y-3 rounded-[8px] border border-border bg-surface p-4">
           {[1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-10 w-full rounded-[4px]" />
