@@ -225,7 +225,7 @@ export function OccupancyBoard() {
                     {room.name}
                   </h2>
                   <span className="text-xs text-muted-foreground">
-                    Floor {room.floor} — {room.type}
+                    Floor {room.floor} · {room.type}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     <Money paise={room.monthlyRent} className="font-medium text-foreground" /> / mo

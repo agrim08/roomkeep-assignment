@@ -89,7 +89,9 @@ export function AnnouncementsView() {
           onValueChange={(val) => updateParams({ audience: val, page: "1" })}
         >
           <SelectTrigger className="w-full rounded-[4px] bg-surface sm:w-48">
-            <SelectValue placeholder="Audience" />
+            <SelectValue placeholder="Audience">
+              {filters.audience ? AUDIENCE_LABEL[filters.audience] : "All audiences"}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent className="rounded-[8px]">
             <SelectItem value="ALL_FILTER">All audiences</SelectItem>

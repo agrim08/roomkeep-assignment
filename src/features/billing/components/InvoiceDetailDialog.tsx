@@ -106,7 +106,7 @@ export function InvoiceDetailDialog({
                   />
                 </div>
                 <DialogDescription>
-                  {invoice.resident.fullName} — Period {invoice.period} — Due{" "}
+                  {invoice.resident.fullName} · Period {invoice.period} · Due{" "}
                   {formatDateOnly(invoice.dueDate)}
                 </DialogDescription>
               </DialogHeader>
@@ -160,7 +160,7 @@ export function InvoiceDetailDialog({
                               {alloc.receiptNumber}
                             </Link>
                             <span className="ml-2 text-xs text-muted-foreground">
-                              {alloc.method} — {formatDateOnly(alloc.receivedOn)}
+                              {alloc.method} · {formatDateOnly(alloc.receivedOn)}
                               {alloc.reversedAt ? " (Reversed)" : ""}
                             </span>
                           </div>

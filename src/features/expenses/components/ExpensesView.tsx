@@ -290,9 +290,9 @@ export function ExpensesView() {
                       {formatDateOnly(exp.spentOn)}
                     </TableCell>
                     <TableCell className="font-medium text-foreground">{exp.category}</TableCell>
-                    <TableCell className="text-muted-foreground">{exp.vendor ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground">{exp.vendor ?? "None"}</TableCell>
                     <TableCell className="max-w-xs truncate text-muted-foreground">
-                      {exp.note ?? "—"}
+                      {exp.note ?? "None"}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {exp.createdBy.name}

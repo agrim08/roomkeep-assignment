@@ -160,7 +160,7 @@ export function ResidentPortalView() {
                     <div>
                       <p className="tabular-nums-data font-medium">{inv.number}</p>
                       <p className="text-xs text-muted-foreground">
-                        {inv.period} — Due {formatDateOnly(inv.dueDate)}
+                        {inv.period} · Due {formatDateOnly(inv.dueDate)}
                       </p>
                     </div>
                     <div className="text-right">
@@ -187,7 +187,7 @@ export function ResidentPortalView() {
                       <div>
                         <p className="tabular-nums-data font-medium">{p.receiptNumber}</p>
                         <p className="text-xs text-muted-foreground">
-                          {formatDateOnly(p.receivedOn)} — {p.method}
+                          {formatDateOnly(p.receivedOn)} · {p.method}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -251,8 +251,8 @@ export function ResidentPortalView() {
                     <div>
                       <p className="font-medium text-foreground">{c.title}</p>
                       <p className="text-xs text-muted-foreground">
-                        {c.category} — {c.priority}
-                        {c.assignedTo ? ` — Assigned to ${c.assignedTo.name}` : ""}
+                        {c.category} · {c.priority}
+                        {c.assignedTo ? ` · Assigned to ${c.assignedTo.name}` : ""}
                       </p>
                     </div>
                     <StatusBadge label={meta.label} variant={meta.variant} />

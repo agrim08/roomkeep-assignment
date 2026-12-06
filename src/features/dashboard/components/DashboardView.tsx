@@ -108,7 +108,7 @@ export function DashboardView() {
                   {data.upcomingExits.length}
                 </p>
                 <p className="tabular-nums-data mt-1 text-xs text-muted-foreground">
-                  Next 14 days — {data.recentArrivals.length} recent arrivals
+                  Next 14 days · {data.recentArrivals.length} recent arrivals
                 </p>
               </div>
               <Link

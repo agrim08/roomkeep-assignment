@@ -220,13 +220,13 @@ export function ResidentsList() {
                         {resident.phone}
                       </TableCell>
                       <TableCell className="font-medium">
-                        {resident.activeStay ? resident.activeStay.bedLabel : "—"}
+                        {resident.activeStay ? resident.activeStay.bedLabel : "Unassigned"}
                       </TableCell>
                       <TableCell className="text-right">
                         {resident.activeStay ? (
                           <Money paise={resident.activeStay.monthlyRent} />
                         ) : (
-                          "—"
+                          "N/A"
                         )}
                       </TableCell>
                       <TableCell>

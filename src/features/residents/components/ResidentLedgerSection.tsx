@@ -148,7 +148,7 @@ export function ResidentLedgerSection({ residentId }: ResidentLedgerSectionProps
                 <div className="flex items-center gap-2">
                   <span className="tabular-nums-data font-medium">{p.receiptNumber}</span>
                   <span className="text-xs text-muted-foreground">
-                    {formatDateOnly(p.receivedOn)} — {p.method}
+                    {formatDateOnly(p.receivedOn)} · {p.method}
                     {p.reversedAt ? " (Reversed)" : ""}
                   </span>
                 </div>

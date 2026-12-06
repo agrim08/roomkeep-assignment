@@ -79,7 +79,7 @@ export function ResidentDetail({ residentId }: ResidentDetailProps) {
 
         <PageHeader
           title={resident.fullName}
-          description={`Phone ${resident.phone} — Emergency: ${resident.emergencyName} (${resident.emergencyPhone}) — ID: ${resident.idType} ${resident.idLast4}`}
+          description={`Phone ${resident.phone} · Emergency: ${resident.emergencyName} (${resident.emergencyPhone}) · ID: ${resident.idType} ${resident.idLast4}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge label={statusMeta.label} variant={statusMeta.variant} />
@@ -130,10 +130,10 @@ export function ResidentDetail({ residentId }: ResidentDetailProps) {
 
               {activeStay.noticeDate ? (
                 <p className="mt-3 text-xs text-status-warning">
-                  Notice recorded on {formatDateOnly(activeStay.noticeDate)} — expected exit{" "}
+                  Notice recorded on {formatDateOnly(activeStay.noticeDate)}
                   {activeStay.expectedExitDate
-                    ? formatDateOnly(activeStay.expectedExitDate)
-                    : "—"}
+                    ? ` · expected exit ${formatDateOnly(activeStay.expectedExitDate)}`
+                    : ""}
                 </p>
               ) : null}
             </div>
@@ -212,7 +212,7 @@ export function ResidentDetail({ residentId }: ResidentDetailProps) {
                       {formatDateOnly(stay.startDate)}
                     </TableCell>
                     <TableCell className="tabular-nums-data text-muted-foreground">
-                      {stay.endDate ? formatDateOnly(stay.endDate) : "—"}
+                      {stay.endDate ? formatDateOnly(stay.endDate) : "Ongoing"}
                     </TableCell>
                     <TableCell className="text-right">
                       <Money paise={stay.monthlyRent} />

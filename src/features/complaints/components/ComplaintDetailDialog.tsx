@@ -130,7 +130,7 @@ export function ComplaintDetailDialog({
               </div>
               <DialogDescription>
                 {complaint.resident.fullName} ({complaint.resident.phone})
-                {complaint.room ? ` — Room ${complaint.room.name}` : ""} — {complaint.category} (
+                {complaint.room ? ` · Room ${complaint.room.name}` : ""} · {complaint.category} (
                 {complaint.priority})
               </DialogDescription>
             </DialogHeader>
