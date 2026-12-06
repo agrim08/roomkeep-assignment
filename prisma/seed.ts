@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-import { PrismaClient, UserRole, BedStatus, ResidentStatus, StayStatus, InvoiceLineKind, PaymentMethod, DepositEntryType } from "@prisma/client";
+import { PrismaClient, UserRole, BedStatus, ResidentStatus, StayStatus, InvoiceLineKind, PaymentMethod, DepositEntryType, ComplaintPriority, ComplaintStatus, ComplaintEventType } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -367,6 +367,86 @@ async function main() {
     residentUserMap,
     recordedById: adminId,
   });
+
+  // Seed sample complaints in Sunrise Boys PG (idempotent by title + propertyId)
+  const maintenanceId = userByEmail.get("maintenance@roomkeep.in")!;
+  const aarav = await prisma.resident.findFirst({
+    where: { propertyId: sunrise.property.id, phone: "9810112201" },
+    select: { id: true, userId: true },
+  });
+  const vihaan = await prisma.resident.findFirst({
+    where: { propertyId: sunrise.property.id, phone: "9810112202" },
+    select: { id: true },
+  });
+
+  if (aarav) {
+    const existingC1 = await prisma.complaint.findFirst({
+      where: { propertyId: sunrise.property.id, title: "Bathroom tap leaking in A-101" },
+    });
+    if (!existingC1) {
+      await prisma.complaint.create({
+        data: {
+          propertyId: sunrise.property.id,
+          residentId: aarav.id,
+          category: "Plumbing",
+          title: "Bathroom tap leaking in A-101",
+          description: "The washbasin tap drips continuously even when turned off tightly.",
+          priority: ComplaintPriority.HIGH,
+          status: ComplaintStatus.IN_PROGRESS,
+          assignedToId: maintenanceId,
+          events: {
+            create: [
+              {
+                actorId: aarav.userId ?? adminId,
+                type: ComplaintEventType.CREATED,
+                toStatus: ComplaintStatus.OPEN,
+                note: "Complaint filed by resident",
+              },
+              {
+                actorId: adminId,
+                type: ComplaintEventType.ASSIGNED,
+                note: "Assigned to Mahesh Yadav",
+              },
+              {
+                actorId: maintenanceId,
+                type: ComplaintEventType.STATUS_CHANGED,
+                fromStatus: ComplaintStatus.OPEN,
+                toStatus: ComplaintStatus.IN_PROGRESS,
+                note: "Inspecting washer replacement today",
+              },
+            ],
+          },
+        },
+      });
+    }
+  }
+
+  if (vihaan) {
+    const existingC2 = await prisma.complaint.findFirst({
+      where: { propertyId: sunrise.property.id, title: "Wi-Fi drops on 1st floor" },
+    });
+    if (!existingC2) {
+      await prisma.complaint.create({
+        data: {
+          propertyId: sunrise.property.id,
+          residentId: vihaan.id,
+          category: "Wi-Fi",
+          title: "Wi-Fi drops on 1st floor",
+          description: "Router near A-102 disconnects every evening after 8 PM.",
+          priority: ComplaintPriority.MEDIUM,
+          status: ComplaintStatus.OPEN,
+          events: {
+            create: {
+              actorId: adminId,
+              type: ComplaintEventType.CREATED,
+              toStatus: ComplaintStatus.OPEN,
+              note: "Logged at reception desk",
+            },
+          },
+        },
+      });
+    }
+  }
 
   console.log("\n=== Roomkeep Seed Complete ===");
   console.log("Demo password for all accounts:", DEMO_PASSWORD);
