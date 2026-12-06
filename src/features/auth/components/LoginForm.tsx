@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { KeyRound } from "lucide-react";
+import { ArrowLeft, KeyRound, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,7 @@ const DEMO_ACCOUNTS = [
 export function LoginForm() {
   const router = useRouter();
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const {
     register,
@@ -36,6 +38,8 @@ export function LoginForm() {
     },
   });
 
+  const isLoading = isSubmitting || isRedirecting;
+
   async function onSubmit(values: LoginInput) {
     setAuthError(null);
 
@@ -49,6 +53,8 @@ export function LoginForm() {
       setAuthError("Invalid email or password, or your account is inactive.");
       return;
     }
+
+    setIsRedirecting(true);
 
     // Fetch /api/v1/me to route RESIDENT to /portal and staff to /dashboard.
     try {
@@ -69,15 +75,24 @@ export function LoginForm() {
   }
 
   return (
-    <div className="w-full max-w-sm rounded-[8px] border border-border bg-surface p-6">
-      <div className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-navy text-brass">
-          <KeyRound className="h-4 w-4" />
+    <div className="w-full max-w-sm animate-in fade-in slide-in-from-bottom-2 duration-300 rounded-[8px] border border-border bg-surface p-6 shadow-xs">
+      <div className="mb-5 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-navy text-brass">
+            <KeyRound className="h-4 w-4" />
+          </div>
+          <div>
+            <h1 className="font-heading text-xl font-semibold text-foreground">Roomkeep</h1>
+            <p className="text-xs text-muted-foreground">Sign in to your hostel register.</p>
+          </div>
         </div>
-        <div>
-          <h1 className="font-heading text-xl font-semibold text-foreground">Roomkeep</h1>
-          <p className="text-xs text-muted-foreground">Sign in to your hostel register.</p>
-        </div>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-3 w-3" />
+          Home
+        </Link>
       </div>
 
       {authError ? (
@@ -99,6 +114,7 @@ export function LoginForm() {
             autoComplete="email"
             placeholder="owner@roomkeep.in"
             className="rounded-[4px]"
+            disabled={isLoading}
             aria-invalid={Boolean(errors.email)}
             {...register("email")}
           />
@@ -115,6 +131,7 @@ export function LoginForm() {
             autoComplete="current-password"
             placeholder="Enter your password"
             className="rounded-[4px]"
+            disabled={isLoading}
             aria-invalid={Boolean(errors.password)}
             {...register("password")}
           />
@@ -123,8 +140,15 @@ export function LoginForm() {
           ) : null}
         </div>
 
-        <Button type="submit" disabled={isSubmitting} className="w-full rounded-[4px]">
-          {isSubmitting ? "Signing in..." : "Sign in"}
+        <Button type="submit" disabled={isLoading} className="w-full rounded-[4px]">
+          {isLoading ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              {isRedirecting ? "Loading workspace..." : "Signing in..."}
+            </>
+          ) : (
+            "Sign in"
+          )}
         </Button>
       </form>
 
@@ -140,6 +164,7 @@ export function LoginForm() {
               variant="outline"
               size="xs"
               className="rounded-[4px]"
+              disabled={isLoading}
               onClick={() => {
                 setValue("email", acc.email, { shouldValidate: true });
                 setValue("password", "Password123!", { shouldValidate: true });
