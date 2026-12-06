@@ -11,12 +11,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { loginSchema, type LoginInput } from "@/schemas/auth";
 
+const DEMO_ACCOUNTS = [
+  { label: "Owner", email: "owner@roomkeep.in" },
+  { label: "Admin", email: "admin@roomkeep.in" },
+  { label: "Accountant", email: "accountant@roomkeep.in" },
+  { label: "Maintenance", email: "maintenance@roomkeep.in" },
+  { label: "Resident", email: "resident@roomkeep.in" },
+] as const;
+
 export function LoginForm() {
   const router = useRouter();
   const [authError, setAuthError] = useState<string | null>(null);
 
   const {
     register,
+    setValue,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
@@ -118,6 +127,30 @@ export function LoginForm() {
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+
+      <div className="mt-5 border-t border-border pt-4">
+        <p className="text-xs font-medium text-muted-foreground">
+          Demo accounts (password: <span className="font-mono text-foreground">Password123!</span>)
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {DEMO_ACCOUNTS.map((acc) => (
+            <Button
+              key={acc.email}
+              type="button"
+              variant="outline"
+              size="xs"
+              className="rounded-[4px]"
+              onClick={() => {
+                setValue("email", acc.email, { shouldValidate: true });
+                setValue("password", "Password123!", { shouldValidate: true });
+                setAuthError(null);
+              }}
+            >
+              {acc.label}
+            </Button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
