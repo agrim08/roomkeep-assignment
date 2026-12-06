@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Plus, Users } from "lucide-react";
+import { Lock, Plus, Users } from "lucide-react";
 import { EmptyState, ErrorState, Money, StatusBadge, type StatusVariant } from "@/components/common";
 import { PageHeader } from "@/components/layout";
+import { useProperty } from "@/components/providers/AppProviders";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -46,7 +47,13 @@ export function ResidentsList() {
     status: (searchParams.get("status") as ResidentStatus) || undefined,
   };
 
-  const { data, isLoading, isError, error, refetch } = useResidentsList(filters);
+  const { userRole } = useProperty();
+  const canAccessResidents = userRole === "OWNER" || userRole === "ADMIN";
+
+  const { data, isLoading, isError, error, refetch } = useResidentsList(
+    filters,
+    canAccessResidents
+  );
 
   const [searchInput, setSearchInput] = useState(filters.q ?? "");
   const debouncedSearch = useDebouncedValue(searchInput, 450);
@@ -85,7 +92,12 @@ export function ResidentsList() {
         title="Residents"
         description="Manage resident profiles, active stays, check-ins, and bed transfers."
         actions={
-          <Button type="button" className="rounded-[4px]" onClick={() => setDialogOpen(true)}>
+          <Button
+            type="button"
+            className="rounded-[4px]"
+            disabled={!canAccessResidents}
+            onClick={() => setDialogOpen(true)}
+          >
             <Plus className="mr-1.5 h-4 w-4" />
             Add resident
           </Button>
@@ -97,12 +109,14 @@ export function ResidentsList() {
           type="search"
           placeholder="Search by name or phone"
           className="rounded-[4px] bg-surface sm:max-w-xs"
+          disabled={!canAccessResidents}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
 
         <Select
           value={filters.status ?? "ALL"}
+          disabled={!canAccessResidents}
           onValueChange={(val) => updateParams({ status: val, page: "1" })}
         >
           <SelectTrigger className="w-full rounded-[4px] bg-surface sm:w-44">
@@ -117,7 +131,13 @@ export function ResidentsList() {
         </Select>
       </div>
 
-      {isLoading ? (
+      {!canAccessResidents ? (
+        <EmptyState
+          icon={<Lock className="h-5 w-5" />}
+          title="Not allowed"
+          description="Only Owner and Admin roles can view or manage residents."
+        />
+      ) : isLoading ? (
         <div className="rounded-[8px] border border-border bg-surface p-4 space-y-3">
           {[1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-10 w-full rounded-[4px]" />

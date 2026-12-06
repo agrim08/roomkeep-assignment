@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { BedDouble, Pencil, Plus } from "lucide-react";
+import { BedDouble, Lock, Pencil, Plus } from "lucide-react";
 import { EmptyState, ErrorState, Money } from "@/components/common";
 import { PageHeader } from "@/components/layout";
+import { useProperty } from "@/components/providers/AppProviders";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -34,7 +35,10 @@ export function OccupancyBoard() {
     occupancy: (searchParams.get("occupancy") as RoomsFilters["occupancy"]) || undefined,
   };
 
-  const { data, isLoading, isError, error, refetch } = useRoomsBoard(filters);
+  const { userRole } = useProperty();
+  const canAccessRooms = userRole === "OWNER" || userRole === "ADMIN";
+
+  const { data, isLoading, isError, error, refetch } = useRoomsBoard(filters, canAccessRooms);
   const unblockBed = useUnblockBed();
 
   const [roomDialogOpen, setRoomDialogOpen] = useState(false);
@@ -79,6 +83,7 @@ export function OccupancyBoard() {
           <Button
             type="button"
             className="rounded-[4px]"
+            disabled={!canAccessRooms}
             onClick={() => {
               setEditingRoom(null);
               setRoomDialogOpen(true);
@@ -129,12 +134,14 @@ export function OccupancyBoard() {
           type="search"
           placeholder="Filter by room, bed, or resident"
           className="rounded-[4px] bg-surface sm:max-w-xs"
+          disabled={!canAccessRooms}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
 
         <Select
           value={filters.status ?? "ALL"}
+          disabled={!canAccessRooms}
           onValueChange={(val) => updateFilter("status", val)}
         >
           <SelectTrigger className="w-full rounded-[4px] bg-surface sm:w-44">
@@ -149,6 +156,7 @@ export function OccupancyBoard() {
 
         <Select
           value={filters.occupancy ?? "ALL"}
+          disabled={!canAccessRooms}
           onValueChange={(val) => updateFilter("occupancy", val)}
         >
           <SelectTrigger className="w-full rounded-[4px] bg-surface sm:w-44">
@@ -162,7 +170,13 @@ export function OccupancyBoard() {
         </Select>
       </div>
 
-      {isLoading ? (
+      {!canAccessRooms ? (
+        <EmptyState
+          icon={<Lock className="h-5 w-5" />}
+          title="Not allowed"
+          description="Only Owner and Admin roles can view or manage rooms and beds."
+        />
+      ) : isLoading ? (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <div key={i} className="rounded-[8px] border border-border bg-surface p-4">

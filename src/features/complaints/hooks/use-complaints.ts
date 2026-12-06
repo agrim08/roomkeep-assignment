@@ -20,12 +20,12 @@ import {
 } from "../api";
 import type { ComplaintsFilters } from "../types";
 
-export function useComplaintsList(filters: ComplaintsFilters) {
+export function useComplaintsList(filters: ComplaintsFilters, enabled = true) {
   const { propertyId } = useProperty();
   return useQuery({
     queryKey: queryKeys.complaints.list(propertyId, filters as Record<string, unknown>),
     queryFn: () => fetchComplaints(filters),
-    enabled: Boolean(propertyId),
+    enabled: Boolean(propertyId) && enabled,
   });
 }
 

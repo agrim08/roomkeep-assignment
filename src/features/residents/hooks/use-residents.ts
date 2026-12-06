@@ -31,12 +31,12 @@ import {
 } from "../api";
 import type { ResidentsFilters } from "../types";
 
-export function useResidentsList(filters: ResidentsFilters) {
+export function useResidentsList(filters: ResidentsFilters, enabled = true) {
   const { propertyId } = useProperty();
   return useQuery({
     queryKey: queryKeys.residents.list(propertyId, filters as Record<string, unknown>),
     queryFn: () => fetchResidents(filters),
-    enabled: Boolean(propertyId),
+    enabled: Boolean(propertyId) && enabled,
   });
 }
 

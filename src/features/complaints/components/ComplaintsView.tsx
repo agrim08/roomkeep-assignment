@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Wrench } from "lucide-react";
+import { Lock, Wrench } from "lucide-react";
 import { EmptyState, ErrorState, StatusBadge, type StatusVariant } from "@/components/common";
 import { PageHeader } from "@/components/layout";
+import { useProperty } from "@/components/providers/AppProviders";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -48,7 +49,14 @@ export function ComplaintsView() {
     q: searchParams.get("q") || undefined,
   };
 
-  const { data, isLoading, isError, error, refetch } = useComplaintsList(filters);
+  const { userRole } = useProperty();
+  const canAccessComplaints =
+    userRole === "OWNER" || userRole === "ADMIN" || userRole === "MAINTENANCE";
+
+  const { data, isLoading, isError, error, refetch } = useComplaintsList(
+    filters,
+    canAccessComplaints
+  );
 
   const [searchInput, setSearchInput] = useState(filters.q ?? "");
   const debouncedSearch = useDebouncedValue(searchInput, 450);
@@ -87,12 +95,14 @@ export function ComplaintsView() {
           type="search"
           placeholder="Search title, category, or resident"
           className="rounded-[4px] bg-surface sm:max-w-xs"
+          disabled={!canAccessComplaints}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
 
         <Select
           value={filters.status ?? "ALL"}
+          disabled={!canAccessComplaints}
           onValueChange={(val) => updateParams({ status: val, page: "1" })}
         >
           <SelectTrigger className="w-full rounded-[4px] bg-surface sm:w-44">
@@ -109,7 +119,13 @@ export function ComplaintsView() {
         </Select>
       </div>
 
-      {isLoading ? (
+      {!canAccessComplaints ? (
+        <EmptyState
+          icon={<Lock className="h-5 w-5" />}
+          title="Not allowed"
+          description="Only Owner, Admin, and Maintenance roles can view or manage complaints."
+        />
+      ) : isLoading ? (
         <div className="space-y-3 rounded-[8px] border border-border bg-surface p-4">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-10 w-full rounded-[4px]" />

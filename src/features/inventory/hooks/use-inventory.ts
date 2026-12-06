@@ -21,12 +21,12 @@ import {
 } from "../api";
 import type { RoomsFilters } from "../types";
 
-export function useRoomsBoard(filters: RoomsFilters) {
+export function useRoomsBoard(filters: RoomsFilters, enabled = true) {
   const { propertyId } = useProperty();
   return useQuery({
     queryKey: queryKeys.rooms.list(propertyId, filters as Record<string, unknown>),
     queryFn: () => fetchRoomsBoard(filters),
-    enabled: Boolean(propertyId),
+    enabled: Boolean(propertyId) && enabled,
   });
 }
 
