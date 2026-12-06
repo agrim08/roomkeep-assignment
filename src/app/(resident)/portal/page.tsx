@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { KeyRound } from "lucide-react";
+import { NoticeBell } from "@/components/layout/NoticeBell";
 import { AppProviders } from "@/components/providers/AppProviders";
 import { SignOutButton } from "@/features/auth";
 import { ResidentPortalView } from "@/features/portal";
@@ -35,7 +36,10 @@ export default async function ResidentPortalPage() {
                 Roomkeep Portal
               </span>
             </div>
-            <SignOutButton className="h-10 rounded-[4px]" />
+            <div className="flex items-center gap-2">
+              <NoticeBell isResident buttonClassName="h-10 w-10" />
+              <SignOutButton className="h-10 rounded-[4px]" />
+            </div>
           </div>
         </header>
 

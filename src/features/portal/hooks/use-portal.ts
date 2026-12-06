@@ -35,10 +35,11 @@ export function useMyComplaints() {
   });
 }
 
-export function useMyAnnouncements() {
+export function useMyAnnouncements(enabled = true) {
   return useQuery({
     queryKey: queryKeys.portal.announcements,
     queryFn: fetchMyAnnouncements,
+    enabled,
   });
 }
 
