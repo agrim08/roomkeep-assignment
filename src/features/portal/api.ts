@@ -1,3 +1,4 @@
+import type { AnnouncementItem } from "@/features/announcements/types";
 import type { ResidentLedgerData } from "@/features/payments/types";
 import { apiFetch } from "@/lib/api-client";
 import type { CreateComplaintInput, ReopenComplaintInput } from "@/schemas/complaints";
@@ -13,6 +14,10 @@ export async function fetchMyLedger() {
 
 export async function fetchMyComplaints() {
   return apiFetch<PortalComplaintItem[]>("/api/v1/me/complaints", { propertyId: null });
+}
+
+export async function fetchMyAnnouncements() {
+  return apiFetch<AnnouncementItem[]>("/api/v1/me/announcements", { propertyId: null });
 }
 
 export async function createMyComplaintApi(input: CreateComplaintInput) {

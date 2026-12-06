@@ -52,6 +52,19 @@ export const queryKeys = {
     stay: ["portal", "stay"] as const,
     ledger: ["portal", "ledger"] as const,
     complaints: ["portal", "complaints"] as const,
+    announcements: ["portal", "announcements"] as const,
+  },
+  expenses: {
+    all: (propertyId: string | null) => ["expenses", propertyId] as const,
+    list: (propertyId: string | null, filters?: Record<string, unknown>) =>
+      ["expenses", propertyId, "list", filters ?? {}] as const,
+    summary: (propertyId: string | null, period?: string) =>
+      ["expenses", propertyId, "summary", period ?? "all"] as const,
+  },
+  announcements: {
+    all: (propertyId: string | null) => ["announcements", propertyId] as const,
+    list: (propertyId: string | null, filters?: Record<string, unknown>) =>
+      ["announcements", propertyId, "list", filters ?? {}] as const,
   },
   dashboard: {
     summary: (propertyId: string | null) => ["dashboard", propertyId] as const,

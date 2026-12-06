@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, Printer, RotateCcw } from "lucide-react";
+import { Megaphone, Plus, Printer, RotateCcw } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateOnly } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import {
+  useMyAnnouncements,
   useMyComplaints,
   useMyLedger,
   useMyStay,
@@ -37,6 +38,7 @@ export function ResidentPortalView() {
   const stayQuery = useMyStay();
   const ledgerQuery = useMyLedger();
   const complaintsQuery = useMyComplaints();
+  const announcementsQuery = useMyAnnouncements();
   const reopenComplaint = useReopenMyComplaint();
 
   const [fileOpen, setFileOpen] = useState(false);
@@ -277,6 +279,33 @@ export function ResidentPortalView() {
       </section>
 
       <FileComplaintDialog open={fileOpen} onOpenChange={setFileOpen} />
+
+      {announcementsQuery.data && announcementsQuery.data.length > 0 ? (
+        <section aria-label="Notices" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Megaphone className="h-4 w-4 text-brass" />
+            <h2 className="font-heading text-base font-semibold text-foreground">Notices</h2>
+          </div>
+          <div className="space-y-2.5">
+            {announcementsQuery.data.slice(0, 3).map((notice) => (
+              <div
+                key={notice.id}
+                className="rounded-[8px] border border-border bg-surface p-3.5"
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="font-medium text-foreground">{notice.title}</p>
+                  <span className="text-xs text-muted-foreground">
+                    {formatDateOnly(notice.createdAt.slice(0, 10))}
+                  </span>
+                </div>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                  {notice.body}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(reopeningId)}

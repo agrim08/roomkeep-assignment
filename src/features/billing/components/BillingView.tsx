@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FileText, Lock, Play } from "lucide-react";
+import { Download, FileText, Lock, Play } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -30,6 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { downloadCsv } from "@/lib/csv";
 import { formatDateOnly, todayIST } from "@/lib/dates";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useInvoicesList, useRunBilling } from "../hooks/use-billing";
@@ -100,13 +101,40 @@ export function BillingView() {
     setConfirmRunOpen(false);
   }
 
+  function handleExportCsv() {
+    if (!data || data.data.length === 0) return;
+    downloadCsv(
+      "invoices.csv",
+      ["Invoice #", "Resident", "Period", "Due date", "Total (INR)", "Balance due (INR)", "Status"],
+      data.data.map((inv) => [
+        inv.number,
+        inv.resident.fullName,
+        inv.period,
+        formatDateOnly(inv.dueDate),
+        (inv.totalAmount / 100).toFixed(2),
+        (inv.balanceDue / 100).toFixed(2),
+        inv.isOverdue ? "OVERDUE" : inv.status,
+      ])
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Billing"
         description="Generate prorated monthly invoices and track open balances."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-[4px]"
+              disabled={!canAccessBilling || !data || data.data.length === 0}
+              onClick={handleExportCsv}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Export CSV
+            </Button>
             <Input
               type="month"
               value={runPeriod}

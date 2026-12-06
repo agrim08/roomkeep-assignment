@@ -8,6 +8,8 @@ import {
   FileText,
   KeyRound,
   LayoutDashboard,
+  Megaphone,
+  Receipt,
   Users,
   Wrench,
 } from "lucide-react";
@@ -25,7 +27,9 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Residents", href: "/residents", icon: Users },
   { label: "Billing", href: "/billing", icon: FileText },
   { label: "Payments", href: "/payments", icon: CreditCard },
+  { label: "Expenses", href: "/expenses", icon: Receipt },
   { label: "Complaints", href: "/complaints", icon: Wrench },
+  { label: "Announcements", href: "/announcements", icon: Megaphone },
 ];
 
 interface SidebarProps {

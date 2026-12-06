@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Lock, Plus, Users } from "lucide-react";
+import { Download, Lock, Plus, Users } from "lucide-react";
 import { EmptyState, ErrorState, Money, StatusBadge, type StatusVariant } from "@/components/common";
 import { PageHeader } from "@/components/layout";
 import { useProperty } from "@/components/providers/AppProviders";
@@ -24,6 +24,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { downloadCsv } from "@/lib/csv";
+import { formatDateOnly } from "@/lib/dates";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useResidentsList } from "../hooks/use-residents";
 import type { ResidentsFilters, ResidentStatus } from "../types";
@@ -86,21 +88,51 @@ export function ResidentsList() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
+  function handleExportCsv() {
+    if (!data || data.data.length === 0) return;
+    downloadCsv(
+      "residents.csv",
+      ["Full name", "Phone", "Email", "Status", "ID", "Bed", "Monthly rent (INR)", "Check-in"],
+      data.data.map((r) => [
+        r.fullName,
+        r.phone,
+        r.email ?? "",
+        r.status,
+        `${r.idType} ****${r.idLast4}`,
+        r.activeStay?.bedLabel ?? "",
+        r.activeStay ? (r.activeStay.monthlyRent / 100).toFixed(2) : "",
+        r.activeStay ? formatDateOnly(r.activeStay.startDate) : "",
+      ])
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Residents"
         description="Manage resident profiles, active stays, check-ins, and bed transfers."
         actions={
-          <Button
-            type="button"
-            className="rounded-[4px]"
-            disabled={!canAccessResidents}
-            onClick={() => setDialogOpen(true)}
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add resident
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-[4px]"
+              disabled={!canAccessResidents || !data || data.data.length === 0}
+              onClick={handleExportCsv}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Export CSV
+            </Button>
+            <Button
+              type="button"
+              className="rounded-[4px]"
+              disabled={!canAccessResidents}
+              onClick={() => setDialogOpen(true)}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add resident
+            </Button>
+          </div>
         }
       />
 

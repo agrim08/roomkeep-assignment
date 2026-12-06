@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CreditCard, Lock, Plus, Printer, RotateCcw } from "lucide-react";
+import { CreditCard, Download, Lock, Plus, Printer, RotateCcw } from "lucide-react";
 import { ConfirmDialog, EmptyState, ErrorState, Money, StatusBadge } from "@/components/common";
 import { PageHeader } from "@/components/layout";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { downloadCsv } from "@/lib/csv";
 import { formatDateOnly } from "@/lib/dates";
 import { formatINR } from "@/lib/money";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -93,21 +94,50 @@ export function PaymentsView() {
     setReverseReason("");
   }
 
+  function handleExportCsv() {
+    if (!data || data.data.length === 0) return;
+    downloadCsv(
+      "payments.csv",
+      ["Receipt #", "Date", "Resident", "Method", "Reference", "Amount (INR)", "Status"],
+      data.data.map((p) => [
+        p.receiptNumber,
+        formatDateOnly(p.receivedOn),
+        p.resident.fullName,
+        p.method,
+        p.reference ?? "",
+        (p.amount / 100).toFixed(2),
+        p.reversedAt ? "Reversed" : "Recorded",
+      ])
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Payments"
         description="Record offline collections, view receipts, and manage reversals."
         actions={
-          <Button
-            type="button"
-            className="rounded-[4px]"
-            disabled={!canAccessPayments}
-            onClick={() => setRecordOpen(true)}
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Record payment
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-[4px]"
+              disabled={!canAccessPayments || !data || data.data.length === 0}
+              onClick={handleExportCsv}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              Export CSV
+            </Button>
+            <Button
+              type="button"
+              className="rounded-[4px]"
+              disabled={!canAccessPayments}
+              onClick={() => setRecordOpen(true)}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Record payment
+            </Button>
+          </div>
         }
       />
 

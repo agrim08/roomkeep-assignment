@@ -7,6 +7,7 @@ import { queryKeys } from "@/lib/query-keys";
 import type { CreateComplaintInput, ReopenComplaintInput } from "@/schemas/complaints";
 import {
   createMyComplaintApi,
+  fetchMyAnnouncements,
   fetchMyComplaints,
   fetchMyLedger,
   fetchMyStay,
@@ -31,6 +32,13 @@ export function useMyComplaints() {
   return useQuery({
     queryKey: queryKeys.portal.complaints,
     queryFn: fetchMyComplaints,
+  });
+}
+
+export function useMyAnnouncements() {
+  return useQuery({
+    queryKey: queryKeys.portal.announcements,
+    queryFn: fetchMyAnnouncements,
   });
 }
 
