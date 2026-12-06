@@ -11,10 +11,14 @@ import { usePaymentReceipt } from "../hooks/use-payments";
 
 interface ReceiptViewProps {
   paymentId: string;
+  isResident?: boolean;
 }
 
-export function ReceiptView({ paymentId }: ReceiptViewProps) {
-  const { data: receipt, isLoading, isError, error, refetch } = usePaymentReceipt(paymentId);
+export function ReceiptView({ paymentId, isResident = false }: ReceiptViewProps) {
+  const { data: receipt, isLoading, isError, error, refetch } = usePaymentReceipt(
+    paymentId,
+    isResident
+  );
 
   if (isLoading) {
     return (
@@ -39,10 +43,10 @@ export function ReceiptView({ paymentId }: ReceiptViewProps) {
     <div className="min-h-screen bg-background px-4 py-8 print:bg-white print:p-0">
       <div className="mx-auto mb-4 flex max-w-xl items-center justify-between print:hidden">
         <Link
-          href="/payments"
+          href={isResident ? "/portal" : "/payments"}
           className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-[4px]")}
         >
-          Back to payments
+          {isResident ? "Back to portal" : "Back to payments"}
         </Link>
         <Button type="button" size="sm" className="rounded-[4px]" onClick={() => window.print()}>
           <Printer className="mr-1.5 h-4 w-4" />

@@ -9,8 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
+  let user;
   try {
-    await getSessionUser();
+    user = await getSessionUser();
   } catch {
     redirect("/login");
   }
@@ -18,8 +19,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
 
   return (
-    <AppProviders properties={[]}>
-      <ReceiptView paymentId={id} />
+    <AppProviders properties={[]} userRole={user.role}>
+      <ReceiptView paymentId={id} isResident={user.role === "RESIDENT"} />
     </AppProviders>
   );
 }

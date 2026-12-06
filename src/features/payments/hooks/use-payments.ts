@@ -24,10 +24,10 @@ export function usePaymentsList(filters: PaymentsFilters) {
   });
 }
 
-export function usePaymentReceipt(paymentId: string) {
+export function usePaymentReceipt(paymentId: string, isResident = false) {
   return useQuery({
-    queryKey: queryKeys.payments.detail(paymentId),
-    queryFn: () => fetchPaymentReceipt(paymentId),
+    queryKey: [...queryKeys.payments.detail(paymentId), isResident],
+    queryFn: () => fetchPaymentReceipt(paymentId, isResident),
     enabled: Boolean(paymentId),
   });
 }
