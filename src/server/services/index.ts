@@ -35,3 +35,18 @@ export {
   getSettlement,
   upsertSettlementDraft,
 } from "./settlements.service";
+export {
+  addComplaintComment,
+  assignComplaint,
+  getComplaintById,
+  listComplaintAssignees,
+  listComplaints,
+  updateComplaintStatus,
+} from "./complaints.service";
+export {
+  createMyComplaint,
+  getMyLedger,
+  getMyStay,
+  listMyComplaints,
+  reopenMyComplaint,
+} from "./portal.service";
