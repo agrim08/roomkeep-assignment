@@ -3,7 +3,7 @@ import { LandingPage } from "@/components/landing/LandingPage";
 import { getSessionUser } from "@/server/auth";
 
 export const metadata: Metadata = {
-  title: "Roomkeep — Hostel & PG Operations Register",
+  title: "Roomkeep · Hostel & PG Operations Register",
   description:
     "One reliable register for bed occupancy, prorated monthly billing, receipts, deposit settlements, expenses, and resident self-service.",
 };

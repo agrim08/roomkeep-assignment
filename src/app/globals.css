@@ -129,6 +129,62 @@
   );
 }
 
+@keyframes rk-border-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes rk-beam-dash {
+  from {
+    stroke-dashoffset: 320;
+  }
+  to {
+    stroke-dashoffset: -320;
+  }
+}
+
+@keyframes rk-shimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes rk-blur-in {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}
+
+.animate-rk-border-spin {
+  animation: rk-border-spin 7s linear infinite;
+}
+
+.animate-rk-beam-dash {
+  animation: rk-beam-dash 9s linear infinite;
+}
+
+.animate-rk-shimmer {
+  animation: rk-shimmer 3.2s ease-in-out infinite;
+}
+
+.animate-rk-blur-in {
+  animation: rk-blur-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

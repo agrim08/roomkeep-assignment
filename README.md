@@ -4,8 +4,10 @@
 
 Roomkeep is a full-stack hostel and PG operations app built with Next.js (App Router), TypeScript, PostgreSQL, Prisma, Auth.js v5, Tailwind CSS, shadcn/ui, and TanStack Query.
 
-- **Live URL:** _Add your Vercel deployment URL here_
+- **Live URL:** https://roomkeep-assignment.vercel.app
 - **Repository:** `https://github.com/agrim08/roomkeep-assignment`
+
+![Roomkeep Walkthrough](public/media/roomkeep-tour.gif)
 
 ---
 
