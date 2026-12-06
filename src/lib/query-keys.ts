@@ -40,4 +40,17 @@ export const queryKeys = {
     settlement: (propertyId: string | null, stayId: string) =>
       ["stays", propertyId, "settlement", stayId] as const,
   },
+  complaints: {
+    all: (propertyId: string | null) => ["complaints", propertyId] as const,
+    list: (propertyId: string | null, filters?: Record<string, unknown>) =>
+      ["complaints", propertyId, "list", filters ?? {}] as const,
+    detail: (propertyId: string | null, id: string) =>
+      ["complaints", propertyId, "detail", id] as const,
+    assignees: (propertyId: string | null) => ["complaints", propertyId, "assignees"] as const,
+  },
+  portal: {
+    stay: ["portal", "stay"] as const,
+    ledger: ["portal", "ledger"] as const,
+    complaints: ["portal", "complaints"] as const,
+  },
 };
