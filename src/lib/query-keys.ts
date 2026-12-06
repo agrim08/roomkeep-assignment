@@ -53,4 +53,7 @@ export const queryKeys = {
     ledger: ["portal", "ledger"] as const,
     complaints: ["portal", "complaints"] as const,
   },
+  dashboard: {
+    summary: (propertyId: string | null) => ["dashboard", propertyId] as const,
+  },
 };
