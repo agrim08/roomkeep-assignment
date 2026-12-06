@@ -9,6 +9,8 @@ import {
   KeyRound,
   LayoutDashboard,
   Megaphone,
+  PanelLeftClose,
+  PanelLeftOpen,
   Receipt,
   Users,
   Wrench,
@@ -34,20 +36,29 @@ const NAV_ITEMS: NavItem[] = [
 
 interface SidebarProps {
   onNavigate?: () => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
-export function Sidebar({ onNavigate }: SidebarProps) {
+export function Sidebar({ onNavigate, collapsed = false, onToggleCollapse }: SidebarProps) {
   const pathname = usePathname();
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
-        <div className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-brass/60 bg-sidebar-accent text-brass">
+      <div
+        className={cn(
+          "flex h-14 items-center border-b border-sidebar-border",
+          collapsed ? "justify-center px-2" : "gap-2.5 px-4"
+        )}
+      >
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-brass/60 bg-sidebar-accent text-brass">
           <KeyRound className="h-4 w-4" />
         </div>
-        <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-foreground">
-          Roomkeep
-        </span>
+        {!collapsed ? (
+          <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-foreground">
+            Roomkeep
+          </span>
+        ) : null}
       </div>
 
       <nav aria-label="Primary navigation" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
@@ -58,23 +69,47 @@ export function Sidebar({ onNavigate }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
+              title={collapsed ? item.label : undefined}
               onClick={onNavigate}
               className={cn(
-                "flex items-center gap-2.5 rounded-[4px] border-l-2 px-3 py-2 text-sm font-medium transition-colors",
+                "flex items-center rounded-[4px] border-l-2 py-2 text-sm font-medium transition-colors",
+                collapsed ? "justify-center px-2" : "gap-2.5 px-3",
                 isActive
                   ? "border-brass bg-sidebar-accent text-sidebar-accent-foreground"
                   : "border-transparent text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
               )}
             >
               <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-brass" : "opacity-80")} />
-              <span>{item.label}</span>
+              {collapsed ? <span className="sr-only">{item.label}</span> : <span>{item.label}</span>}
             </Link>
           );
         })}
       </nav>
 
-      <div className="border-t border-sidebar-border px-4 py-3 text-xs text-sidebar-foreground/60">
-        Hostel register
+      <div
+        className={cn(
+          "flex items-center border-t border-sidebar-border py-2.5 text-xs text-sidebar-foreground/60",
+          collapsed ? "justify-center px-2" : "justify-between px-4"
+        )}
+      >
+        {!collapsed ? <span>Hostel register</span> : null}
+        {onToggleCollapse ? (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        ) : collapsed ? (
+          <span>RK</span>
+        ) : null}
       </div>
     </div>
   );
