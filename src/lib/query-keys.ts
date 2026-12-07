@@ -70,4 +70,12 @@ export const queryKeys = {
   dashboard: {
     summary: (propertyId: string | null) => ["dashboard", propertyId] as const,
   },
+  staff: {
+    all: ["staff"] as const,
+    list: (filters?: Record<string, unknown>) => ["staff", "list", filters ?? {}] as const,
+  },
+  auditLogs: {
+    all: ["auditLogs"] as const,
+    list: (filters?: Record<string, unknown>) => ["auditLogs", "list", filters ?? {}] as const,
+  },
 };
