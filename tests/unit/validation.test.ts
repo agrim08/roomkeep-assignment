@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { escapeCsvCell } from "@/lib/csv";
 import { addDays, addMonths, todayIST } from "@/lib/dates";
 import { adjustInvoiceSchema, runBillingSchema } from "@/schemas/billing";
 import {
@@ -185,5 +186,17 @@ describe("sliding-window login rate limiter", () => {
     // Explicit reset clears key
     resetRateLimit(key);
     expect(consumeRateLimit(key, { ...opts, now: 1_062_000 }).remaining).toBe(2);
+  });
+});
+
+describe("CSV formula injection escaping", () => {
+  it("neutralizes leading formula trigger characters including tabs and carriage returns", () => {
+    expect(escapeCsvCell("=CMD|' /C calc'!A0")).toBe("'=CMD|' /C calc'!A0");
+    expect(escapeCsvCell("+SUM(A1:A2)")).toBe("'+SUM(A1:A2)");
+    expect(escapeCsvCell("-1+1")).toBe("'-1+1");
+    expect(escapeCsvCell("@SUM(1,2)")).toBe('"\'@SUM(1,2)"');
+    expect(escapeCsvCell("\t=1+1")).toBe("'\t=1+1");
+    expect(escapeCsvCell("\r=1+1")).toBe('"\'\r=1+1"');
+    expect(escapeCsvCell("Normal Name")).toBe("Normal Name");
   });
 });

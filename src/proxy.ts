@@ -15,11 +15,14 @@ const STAFF_PREFIXES = [
   "/announcements",
   "/staff",
   "/audit-log",
-  "/receipts",
 ];
 
 function isStaffPath(pathname: string): boolean {
   return STAFF_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+function isReceiptPath(pathname: string): boolean {
+  return pathname === "/receipts" || pathname.startsWith("/receipts/");
 }
 
 export const proxy = auth((req) => {
@@ -41,7 +44,10 @@ export const proxy = auth((req) => {
   }
 
   const requiresAuth =
-    pathname === "/portal" || pathname.startsWith("/portal/") || isStaffPath(pathname);
+    pathname === "/portal" ||
+    pathname.startsWith("/portal/") ||
+    isReceiptPath(pathname) ||
+    isStaffPath(pathname);
 
   if (requiresAuth && !isAuthenticated) {
     const loginUrl = new URL("/login", req.url);
