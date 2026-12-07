@@ -94,7 +94,9 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
   const refundablePaise = depositHeld - totalDeductionsPaise - duesAdjustedPaise;
   const remainingUnpaidDues = outstandingDues - duesAdjustedPaise;
 
-  async function handleSaveDraft() {
+  const hasDraftChanges = draftLines !== null || draftAdjustDues !== null;
+
+  function buildDraftPayload() {
     const payloadLines = lines
       .filter((l) => l.label.trim() && l.reason.trim() && Number(l.amountRupees) > 0)
       .map((l) => ({
@@ -103,11 +105,15 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
         reason: l.reason.trim(),
       }));
 
+    return {
+      lines: payloadLines,
+      adjustDuesAgainstDeposit: adjustDues,
+    };
+  }
+
+  async function handleSaveDraft() {
     try {
-      await saveDraft.mutateAsync({
-        lines: payloadLines,
-        adjustDuesAgainstDeposit: adjustDues,
-      });
+      await saveDraft.mutateAsync(buildDraftPayload());
     } catch {
       // Handled by toast
     }
@@ -115,7 +121,9 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
 
   async function handleConfirmFinalize() {
     try {
-      await handleSaveDraft();
+      if (hasDraftChanges) {
+        await saveDraft.mutateAsync(buildDraftPayload());
+      }
       await finalize.mutateAsync({
         endDate,
         refundMethod,
@@ -160,7 +168,9 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
                   <p className="text-xs text-muted-foreground">Outstanding dues</p>
                   <Money
                     paise={outstandingDues}
-                    className={outstandingDues > 0 ? "font-semibold text-status-danger" : "font-semibold"}
+                    className={
+                      outstandingDues > 0 ? "font-semibold text-status-danger" : "font-semibold"
+                    }
                   />
                 </div>
                 <div>
@@ -171,7 +181,11 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
                   <p className="text-xs text-muted-foreground">Refundable</p>
                   <Money
                     paise={refundablePaise}
-                    className={refundablePaise < 0 ? "font-semibold text-status-danger" : "font-semibold text-status-success"}
+                    className={
+                      refundablePaise < 0
+                        ? "font-semibold text-status-danger"
+                        : "font-semibold text-status-success"
+                    }
                   />
                 </div>
               </div>
@@ -247,9 +261,7 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
                           size="icon-xs"
                           className="col-span-1 h-8 w-8 rounded-[4px] text-muted-foreground hover:text-status-danger"
                           aria-label="Remove deduction"
-                          onClick={() =>
-                            updateLines((prev) => prev.filter((_, i) => i !== idx))
-                          }
+                          onClick={() => updateLines((prev) => prev.filter((_, i) => i !== idx))}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -328,7 +340,7 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
         title="Finalize settlement"
         description={`This will end ${data?.resident.fullName ?? "the resident"}'s stay, release bed ${data?.bedLabel ?? ""}, mark them Former, and record a refund of ${formatINR(Math.max(0, refundablePaise))}.`}
         confirmLabel="Finalize settlement"
-        isPending={finalize.isPending}
+        isPending={saveDraft.isPending || finalize.isPending}
         onConfirm={handleConfirmFinalize}
       >
         <div className="grid grid-cols-2 gap-3">
@@ -346,9 +358,7 @@ export function SettlementDialog({ open, onOpenChange, stayId }: SettlementDialo
             <Label>Refund method</Label>
             <Select
               value={refundMethod}
-              onValueChange={(v) =>
-                setRefundMethod(v as "CASH" | "UPI" | "BANK_TRANSFER")
-              }
+              onValueChange={(v) => setRefundMethod(v as "CASH" | "UPI" | "BANK_TRANSFER")}
             >
               <SelectTrigger className="w-full rounded-[4px]">
                 <SelectValue />

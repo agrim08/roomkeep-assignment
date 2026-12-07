@@ -12,7 +12,6 @@ import { db } from "@/server/db";
 import { assertBackdateAuthorized } from "@/server/http/backdate";
 import { ERROR_CODES } from "@/server/http/error-codes";
 import { ConflictError, NotFoundError, UnprocessableError } from "@/server/http/errors";
-import { computeInvoiceAmounts } from "./billing.service";
 
 export interface SettlementContext {
   userId: string;
@@ -41,41 +40,54 @@ async function getStayDuesAndDeposit(
   residentId: string,
   fallbackDeposit: number
 ) {
-  const [depositEntries, invoices] = await Promise.all([
+  const [depositEntries, invoiceTotals] = await Promise.all([
     client.depositEntry.findMany({
-      where: { stayId, type: DepositEntryType.COLLECTED },
-      select: { amount: true },
+      where: { stayId },
+      select: { type: true, amount: true },
     }),
-    client.invoice.findMany({
-      where: { propertyId, residentId, voidedAt: null },
-      orderBy: [{ dueDate: "asc" }, { period: "asc" }],
-      include: {
-        lines: { select: { amount: true } },
-        paymentAllocations: {
-          select: {
-            amount: true,
-            payment: { select: { reversedAt: true } },
-          },
-        },
-      },
-    }),
+    client.$queryRaw<{ id: string; totalAmount: number; paidAmount: number }[]>`
+      SELECT
+        i.id,
+        COALESCE((SELECT SUM(l.amount) FROM "InvoiceLine" l WHERE l."invoiceId" = i.id), 0)::int AS "totalAmount",
+        COALESCE((
+          SELECT SUM(pa.amount)
+          FROM "PaymentAllocation" pa
+          JOIN "Payment" p ON p.id = pa."paymentId"
+          WHERE pa."invoiceId" = i.id AND p."reversedAt" IS NULL
+        ), 0)::int AS "paidAmount"
+      FROM "Invoice" i
+      WHERE i."propertyId" = ${propertyId}
+        AND i."residentId" = ${residentId}
+        AND i."voidedAt" IS NULL
+      ORDER BY i."dueDate" ASC, i.period ASC
+    `,
   ]);
 
-  const depositHeld =
-    depositEntries.length > 0
-      ? depositEntries.reduce((sum, d) => sum + d.amount, 0)
-      : fallbackDeposit;
+  let collectedDeposit = 0;
+  let hasCollectedEntries = false;
+  let hasRefundedEntry = false;
 
-  const openInvoices = invoices
+  for (const entry of depositEntries) {
+    if (entry.type === DepositEntryType.COLLECTED) {
+      hasCollectedEntries = true;
+      collectedDeposit += entry.amount;
+    } else if (entry.type === DepositEntryType.REFUNDED) {
+      hasRefundedEntry = true;
+    }
+  }
+
+  const depositHeld = hasCollectedEntries ? collectedDeposit : fallbackDeposit;
+
+  const openInvoices = invoiceTotals
     .map((inv) => ({
       id: inv.id,
-      balanceDue: computeInvoiceAmounts(inv).balanceDue,
+      balanceDue: Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
     }))
     .filter((inv) => inv.balanceDue > 0);
 
   const outstandingDues = openInvoices.reduce((sum, inv) => sum + inv.balanceDue, 0);
 
-  return { depositHeld, outstandingDues, openInvoices };
+  return { depositHeld, hasRefundedEntry, outstandingDues, openInvoices };
 }
 
 export async function getSettlement(ctx: { propertyId: string }, stayId: string) {
@@ -242,33 +254,44 @@ export async function finalizeSettlement(
   try {
     return await db.$transaction(
       async (tx) => {
-        // Lock the Stay row so concurrent finalize calls serialize cleanly instead of racing.
-        const lockedRows = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM "Stay"
+        // Lock the Stay row first so subsequent reads run under a post-commit snapshot.
+        const lockedRows = await tx.$queryRaw<
+          {
+            id: string;
+            propertyId: string;
+            residentId: string;
+            startDate: Date;
+            status: StayStatus;
+            depositAmount: number;
+          }[]
+        >`
+          SELECT id, "propertyId", "residentId", "startDate", status, "depositAmount"
+          FROM "Stay"
           WHERE id = ${stayId} AND "propertyId" = ${ctx.propertyId}
           FOR UPDATE
         `;
 
-        if (lockedRows.length === 0) {
-          throw new NotFoundError("Stay not found.");
-        }
-
-        const [stay, existingRefund] = await Promise.all([
-          tx.stay.findUnique({
-            where: { id: stayId },
-            include: { settlement: { include: { lines: true } } },
-          }),
-          tx.depositEntry.findFirst({
-            where: { stayId, type: DepositEntryType.REFUNDED },
-            select: { id: true },
-          }),
-        ]);
-
+        const stay = lockedRows[0];
         if (!stay || stay.propertyId !== ctx.propertyId) {
           throw new NotFoundError("Stay not found.");
         }
 
-        if (stay.settlement?.status === SettlementStatus.FINALIZED || existingRefund) {
+        const [settlement, duesAndDeposit] = await Promise.all([
+          tx.settlement.findUnique({
+            where: { stayId: stay.id },
+            select: {
+              id: true,
+              status: true,
+              totalDeductions: true,
+              duesAdjusted: true,
+            },
+          }),
+          getStayDuesAndDeposit(tx, ctx.propertyId, stay.id, stay.residentId, stay.depositAmount),
+        ]);
+
+        const { depositHeld, hasRefundedEntry, outstandingDues, openInvoices } = duesAndDeposit;
+
+        if (settlement?.status === SettlementStatus.FINALIZED || hasRefundedEntry) {
           throw new ConflictError(
             ERROR_CODES.SETTLEMENT_FINALIZED,
             "Settlement has already been finalized."
@@ -290,16 +313,8 @@ export async function finalizeSettlement(
           );
         }
 
-        const { depositHeld, outstandingDues, openInvoices } = await getStayDuesAndDeposit(
-          tx,
-          ctx.propertyId,
-          stay.id,
-          stay.residentId,
-          stay.depositAmount
-        );
-
-        const totalDeductions = stay.settlement?.totalDeductions ?? 0;
-        const duesAdjusted = stay.settlement?.duesAdjusted ?? 0;
+        const totalDeductions = settlement?.totalDeductions ?? 0;
+        const duesAdjusted = settlement?.duesAdjusted ?? 0;
         const refundable = depositHeld - totalDeductions - duesAdjusted;
 
         if (refundable < 0) {
