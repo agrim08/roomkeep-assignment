@@ -1,6 +1,6 @@
 # Roomkeep
 
-> *One trustworthy record of who sleeps in which bed, what they owe, and what they have paid.*
+> _One trustworthy record of who sleeps in which bed, what they owe, and what they have paid._
 
 Roomkeep is a full-stack hostel and PG operations app built with Next.js (App Router), TypeScript, PostgreSQL, Prisma, Auth.js v5, Tailwind CSS, shadcn/ui, and TanStack Query.
 
@@ -13,27 +13,32 @@ Roomkeep is a full-stack hostel and PG operations app built with Next.js (App Ro
 
 ## Demo Logins
 
-All seeded accounts share the password **`Password123!`** (and `/login` includes one-click demo quick-fill buttons):
+All seeded accounts share the password **`Password123!`** (and `/login` includes one-click demo quick-fill buttons). Production deploys automatically run migrations and seed demo accounts via `scripts/vercel-prepare.mjs`:
 
-| Role | Email | Scope & Capabilities |
-|---|---|---|
-| `OWNER` | `owner@roomkeep.in` | Full access across both properties (`Sunrise Boys PG, Noida` & `Lakeview Girls Hostel, Greater Noida`), invoice adjustments/voids, payment reversals, settlement finalization |
-| `ADMIN` | `admin@roomkeep.in` | Scoped to **Sunrise Boys PG** only — rooms/beds, residents, check-in, transfer, notice, billing runs, payments, draft settlements, complaints |
-| `ACCOUNTANT` | `accountant@roomkeep.in` | Scoped to **Sunrise Boys PG** — billing, payments, resident ledgers, settlement finalization |
-| `MAINTENANCE` | `maintenance@roomkeep.in` | Scoped to **Sunrise Boys PG** — sees and updates only complaints assigned to them |
-| `RESIDENT` | `resident@roomkeep.in` | Self-service mobile-first `/portal` — own bed, balance due, printable receipts, file/reopen complaints |
+| Role          | Email                     | Scope & Capabilities                                                                                                                                                                                           |
+| ------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OWNER`       | `owner@roomkeep.in`       | Full access across both properties (`Sunrise Boys PG, Noida` & `Lakeview Girls Hostel, Greater Noida`), billing adjustments/voids, payment reversals, settlement finalization, staff management, and audit log |
+| `ADMIN`       | `admin@roomkeep.in`       | Scoped to **Sunrise Boys PG** — rooms/beds, residents, check-in, transfer, notice, billing runs, payments, draft settlements, complaints, announcements                                                        |
+| `ACCOUNTANT`  | `accountant@roomkeep.in`  | Scoped to **Sunrise Boys PG** — billing, payments, CSV exports, resident ledgers, settlement finalization, expenses                                                                                            |
+| `MAINTENANCE` | `maintenance@roomkeep.in` | Scoped to **Sunrise Boys PG** — sees and updates only complaints assigned to them                                                                                                                              |
+| `RESIDENT`    | `resident@roomkeep.in`    | Self-service mobile-first `/portal` — own bed, balance due, advance credit, printable receipts, announcements, file/reopen complaints                                                                          |
 
 ---
 
 ## Key Features Implemented
 
-- **Multi-property isolation & RBAC:** Property switcher (`x-property-id`), per-request DB `isActive` check, role → permission policy map, and `404` responses on any cross-property or cross-resident access.
+- **Multi-property isolation & RBAC:** Property switcher (`x-property-id`), per-request DB `isActive` check, role → permission policy map, `404` isolation across properties (including receipts on `/api/v1/payments/[id]`), and Next.js 16 `proxy.ts` route protection.
 - **Key-board occupancy board (`/rooms`):** Derived occupancy (`AVAILABLE` / `BLOCKED` on `Bed`; `OCCUPIED` derived from `ACTIVE` stays), physical vs. sellable capacity, URL-synced filters, and diagonal-hatched blocked beds.
-- **Residents & atomic stays (`/residents`, `/residents/[id]`):** Profile register, atomic check-in with deposit collection, atomic bed transfer, and notice recording. Single active stay per bed and per resident enforced by raw-SQL partial unique indexes (`Stay_active_bed_unique`, `Stay_active_resident_unique`).
-- **Prorated billing & FIFO payments (`/billing`, `/payments`, `/receipts/[id]`):** Integer paise math, half-up day proration per stay segment, idempotent monthly billing runs, `Idempotency-Key` payment deduplication (`409` on key reuse with different payload), `422 OVERPAYMENT` guard, append-only voids/reversals, derived resident ledger, and print-styled receipts.
-- **Checkout & deposit settlement:** Itemised deductions, optional dues adjustment against deposit (`DEPOSIT_ADJUSTMENT`), `ADMIN+` draft, `OWNER`/`ACCOUNTANT` atomic finalization (`409 SETTLEMENT_FINALIZED` on double finalize).
-- **Complaints & resident portal (`/complaints`, `/portal`):** Immutable `ComplaintEvent` timeline, maintenance assignment, mobile-first `/portal` with 40px+ touch targets.
-- **Live dashboard (`/dashboard`):** Parallel aggregation of occupancy, outstanding/overdue dues, upcoming departures, recent arrivals, and active complaints with drill-down links.
+- **Residents & atomic stays (`/residents`, `/residents/[id]`):** Profile register, atomic check-in with deposit collection, atomic bed transfer, and notice recording. Single active stay per bed and per resident enforced by PostgreSQL partial unique indexes (`Stay_active_bed_unique`, `Stay_active_resident_unique`).
+- **Prorated billing, re-billing & advance credit (`/billing`, `/payments`, `/receipts/[id]`):**
+  - Integer paise math, half-up day proration per stay segment, and single-transaction batched `runMonthlyBilling` (`createManyAndReturn` + `Resident FOR UPDATE` locks).
+  - Partial unique index on active invoices (`WHERE "voidedAt" IS NULL`) allowing clean re-billing after voiding a period, plus adjustment bounds preventing negative or below-paid invoice totals.
+  - Payments allocate oldest unpaid invoices first (FIFO) and store any excess as **resident advance credit** automatically applied to future billing runs; `Resident` row locking + in-transaction `Idempotency-Key` checks prevent concurrent `500` errors or double allocations.
+- **Checkout & deposit settlement:** Itemised deductions, optional dues adjustment against deposit (`DEPOSIT_ADJUSTMENT`), `ADMIN+` draft, `OWNER`/`ACCOUNTANT` atomic finalization (`FOR UPDATE` row lock + partial unique index preventing duplicate `REFUNDED` deposit entries).
+- **Expenses, announcements & CSV exports (`/expenses`, `/announcements`):** Property-scoped expense register with monthly net cash-flow summary, targeted announcements with unread notice bell, and formula-injection-escaped CSV exports across billing, payments, and expenses.
+- **Staff access & audit log (`/staff`, `/audit-log`):** Owner-only staff invite, role/property reassignment, immediate access revocation/restoration, and filterable audit trail with `before`/`after` JSON diff inspection.
+- **Complaints & resident portal (`/complaints`, `/portal`):** Immutable `ComplaintEvent` timeline, maintenance assignment, and mobile-first `/portal` with 40px+ touch targets.
+- **Security & validation:** Bounded billing periods (`[todayMonth - 12, todayMonth + 1]`), Owner-gated backdating (`> 7` days requires `OWNER`, capped at `90` days), money upper bounds preventing `INT4` overflow, sliding-window login rate limiting, CSP/HSTS headers, and React XSS escaping.
 
 ---
 
@@ -70,7 +75,9 @@ All seeded accounts share the password **`Password123!`** (and `/login` includes
    Open `http://localhost:3000`.
 
 ### Reset Demo Data
+
 To wipe and re-seed the demo database cleanly:
+
 ```bash
 pnpm db:reset-demo
 ```
@@ -86,22 +93,28 @@ pnpm test
 pnpm build
 ```
 
-**Test coverage (49 tests across 7 suites):**
-- **Unit tests (45):** `money.test.ts` (17), `dates.test.ts` (12), `proration.test.ts` (16 table-driven cases covering 28/29/30/31-day months, leap Feb 2028, mid-month join/exit, same-day stay, and transfers).
-- **Integration tests against real PostgreSQL (4):**
-  - `isolation.test.ts` — cross-property `404` isolation (`ADMIN` vs `OWNER`).
-  - `concurrent-checkin.test.ts` — 5 parallel `checkIn()` calls to one bed: 1 wins, 4 fail with `409 BED_OCCUPIED`.
-  - `payments.test.ts` — partial payment, `422 OVERPAYMENT` rejection, `Idempotency-Key` replay, and `409 IDEMPOTENCY_KEY_REUSED`.
-  - `settlement.test.ts` — `10,000 - 2,000 = 8,000` refundable, bed released, and `409 SETTLEMENT_FINALIZED` on double finalize.
+**Test coverage (65 tests across 10 suites):**
+
+- **Unit tests (51 across 4 suites):**
+  - `money.test.ts` (17) — paise conversion & INR formatting edge cases.
+  - `dates.test.ts` (12) — IST `todayIST()`, leap-year calendar validation, day/month arithmetic.
+  - `proration.test.ts` (16) — table-driven proration cases across 28/29/30/31-day months, leap Feb 2028, mid-month join/exit, same-day stay, and transfers.
+  - `validation.test.ts` (6) — billing period range bounds, extreme date/money caps, phone digit validation, sliding-window rate limiter, and CSV formula injection escaping.
+- **Integration tests against real PostgreSQL (14 across 6 suites):**
+  - `isolation.test.ts` (2) — cross-property `404` isolation (`ADMIN` vs `OWNER`, including `GET /api/v1/payments/[id]`).
+  - `concurrent-checkin.test.ts` (1) — 5 parallel `checkIn()` calls to one bed: 1 wins, 4 fail with `409 BED_OCCUPIED`.
+  - `payments.test.ts` (2) — partial payments, advance credit auto-applied to future invoices, `Idempotency-Key` replay/mismatch (`409`), and concurrent payments (same & different `Idempotency-Key`).
+  - `settlement.test.ts` (2) — `10,000 - 2,000 = 8,000` refundable, bed released, `409 SETTLEMENT_FINALIZED` on double finalize, and concurrent finalize serialization without duplicate refund entries.
+  - `billing.test.ts` (5) — re-billing after invoice void, negative/below-paid adjustment rejection, period range guard, non-Owner backdating `403` guard, and **3 concurrent `runMonthlyBilling()` calls** (1 created, 2 skipped, zero duplicates).
+  - `staff-audit.test.ts` (2) — Owner staff invite, cross-org property guard, property reassignment, revoke/restore access, and audit log filtering.
 
 ---
 
 ## Known Limitations
 
-- **Offline payments & no notifications:** No online payment gateway (UPI/card webhooks) and no email/WhatsApp/SMS sending.
-- **No reservations or holds:** Check-in assigns an available bed immediately.
-- **Issued invoices are immutable:** Mid-month exits or transfers after an invoice is issued do not auto-rewrite the invoice; the owner adds an `ADJUSTMENT` line with a reason.
-- **Print-view receipts:** Receipts render as print-styled pages (`/receipts/[id]`), not downloadable PDF files.
-- **ID metadata only:** Stores ID type + last 4 characters; document/photo uploads are out of scope.
-- **Single currency (INR)** and **JWT revocation via per-request DB `isActive` check**.
-- **Assessment scope cuts:** Expenses, finance summary, announcements, staff management UI, audit log viewer UI, CSV exports/imports, and Playwright E2E were omitted to keep the P0 core loop focused and thoroughly verified.
+- **Offline payments & no external messaging:** No online payment gateway (UPI/card webhooks) and no email/WhatsApp/SMS sending.
+- **No bed reservations or holds:** Check-in assigns an available bed immediately (`AVAILABLE` / `BLOCKED` states only).
+- **Issued invoices keep adjustments explicit:** Mid-month exits or transfers after an invoice is issued do not silently rewrite invoice history; the owner adds an `ADJUSTMENT` line or voids & re-bills.
+- **Print-view receipts:** Receipts render as print-styled pages (`/receipts/[id]`, printable to PDF via browser) rather than server-generated binary PDF attachments.
+- **ID metadata only & manual entry:** Stores KYC ID type + last 4 characters (no binary document uploads) and supports form-based resident onboarding rather than bulk CSV import.
+- **Single currency (INR):** Multi-currency conversion is out of scope.
