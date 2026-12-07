@@ -1,16 +1,13 @@
-import { PaymentMethod, type Prisma } from "@prisma/client";
+import { PaymentMethod, Prisma, type UserRole } from "@prisma/client";
 import type {
   ListPaymentsQuery,
   RecordPaymentInput,
   ReversePaymentInput,
 } from "@/schemas/payments";
 import { db } from "@/server/db";
+import { assertBackdateAuthorized } from "@/server/http/backdate";
 import { ERROR_CODES } from "@/server/http/error-codes";
-import {
-  ConflictError,
-  NotFoundError,
-  UnprocessableError,
-} from "@/server/http/errors";
+import { ConflictError, NotFoundError } from "@/server/http/errors";
 import { hashRequestBody } from "@/server/http/idempotency";
 import { computeInvoiceAmounts } from "./billing.service";
 
@@ -18,6 +15,7 @@ export interface PaymentContext {
   userId: string;
   organizationId: string;
   propertyId: string;
+  userRole?: UserRole;
 }
 
 function toDbDate(dateStr: string): Date {
@@ -46,123 +44,172 @@ export async function recordPayment(
     return { payment: existing, replayed: true };
   }
 
-  const payment = await db.$transaction(async (tx) => {
-    const resident = await tx.resident.findFirst({
-      where: {
-        id: input.residentId,
-        organizationId: ctx.organizationId,
-        propertyId: ctx.propertyId,
-      },
-      select: { id: true },
-    });
-
-    if (!resident) {
-      throw new NotFoundError("Resident not found.");
-    }
-
-    const invoices = await tx.invoice.findMany({
-      where: {
-        propertyId: ctx.propertyId,
-        residentId: resident.id,
-        voidedAt: null,
-        ...(input.invoiceId ? { id: input.invoiceId } : {}),
-      },
-      orderBy: [{ dueDate: "asc" }, { period: "asc" }, { createdAt: "asc" }],
-      include: {
-        lines: { select: { amount: true } },
-        paymentAllocations: {
-          select: {
-            amount: true,
-            payment: { select: { reversedAt: true } },
-          },
-        },
-      },
-    });
-
-    if (input.invoiceId && invoices.length === 0) {
-      throw new NotFoundError("Target invoice not found or voided.");
-    }
-
-    const openInvoices = invoices
-      .map((inv) => ({
-        id: inv.id,
-        balanceDue: computeInvoiceAmounts(inv).balanceDue,
-      }))
-      .filter((inv) => inv.balanceDue > 0);
-
-    const totalOutstanding = openInvoices.reduce((sum, inv) => sum + inv.balanceDue, 0);
-
-    if (input.amount > totalOutstanding) {
-      throw new UnprocessableError(
-        ERROR_CODES.OVERPAYMENT,
-        `Payment exceeds total outstanding balance (${totalOutstanding} paise).`
-      );
-    }
-
-    let remaining = input.amount;
-    const allocations: { invoiceId: string; amount: number }[] = [];
-
-    for (const inv of openInvoices) {
-      if (remaining <= 0) break;
-      const take = Math.min(remaining, inv.balanceDue);
-      if (take > 0) {
-        allocations.push({ invoiceId: inv.id, amount: take });
-        remaining -= take;
-      }
-    }
-
-    const updatedProperty = await tx.property.update({
-      where: { id: ctx.propertyId },
-      data: { receiptSeq: { increment: 1 } },
-      select: { code: true, receiptSeq: true },
-    });
-
-    const periodTag = input.receivedOn.slice(0, 7).replace("-", "");
-    const receiptNumber = `RCP-${updatedProperty.code}-${periodTag}-${String(
-      updatedProperty.receiptSeq
-    ).padStart(4, "0")}`;
-
-    const createdPayment = await tx.payment.create({
-      data: {
-        propertyId: ctx.propertyId,
-        residentId: resident.id,
-        amount: input.amount,
-        method: input.method as PaymentMethod,
-        reference: input.reference || null,
-        receivedOn: toDbDate(input.receivedOn),
-        receiptNumber,
-        idempotencyKey,
-        requestHash,
-        recordedById: ctx.userId,
-        allocations: {
-          create: allocations,
-        },
-      },
-      include: { allocations: true },
-    });
-
-    await tx.auditLog.create({
-      data: {
-        organizationId: ctx.organizationId,
-        propertyId: ctx.propertyId,
-        actorId: ctx.userId,
-        action: "PAYMENT_RECORD",
-        entityType: "Payment",
-        entityId: createdPayment.id,
-        after: {
-          residentId: resident.id,
-          amount: input.amount,
-          method: input.method,
-          receiptNumber,
-          allocations,
-        },
-      },
-    });
-
-    return createdPayment;
+  assertBackdateAuthorized({
+    dateStr: input.receivedOn,
+    userRole: ctx.userRole,
+    fieldLabel: "Payment date",
+    allowFuture: false,
   });
 
-  return { payment, replayed: false };
+  let payment;
+  try {
+    payment = await db.$transaction(
+      async (tx) => {
+        // Serialize concurrent payment writes for the same resident so allocations stay consistent.
+        const lockedResidents = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "Resident"
+          WHERE id = ${input.residentId}
+            AND "organizationId" = ${ctx.organizationId}
+            AND "propertyId" = ${ctx.propertyId}
+          FOR UPDATE
+        `;
+
+        if (lockedResidents.length === 0) {
+          throw new NotFoundError("Resident not found.");
+        }
+
+        const existingInTx = await tx.payment.findUnique({
+          where: { idempotencyKey },
+          include: { allocations: true },
+        });
+
+        if (existingInTx) {
+          if (existingInTx.requestHash !== requestHash) {
+            throw new ConflictError(
+              ERROR_CODES.IDEMPOTENCY_KEY_REUSED,
+              "Idempotency-Key was already used with a different request payload."
+            );
+          }
+          return { payment: existingInTx, replayed: true as const };
+        }
+
+        const invoices = await tx.invoice.findMany({
+          where: {
+            propertyId: ctx.propertyId,
+            residentId: input.residentId,
+            voidedAt: null,
+            ...(input.invoiceId ? { id: input.invoiceId } : {}),
+          },
+          orderBy: [{ dueDate: "asc" }, { period: "asc" }, { createdAt: "asc" }],
+          include: {
+            lines: { select: { amount: true } },
+            paymentAllocations: {
+              select: {
+                amount: true,
+                payment: { select: { reversedAt: true } },
+              },
+            },
+          },
+        });
+
+        if (input.invoiceId && invoices.length === 0) {
+          throw new NotFoundError("Target invoice not found or voided.");
+        }
+
+        const openInvoices = invoices
+          .map((inv) => ({
+            id: inv.id,
+            balanceDue: computeInvoiceAmounts(inv).balanceDue,
+          }))
+          .filter((inv) => inv.balanceDue > 0);
+
+        let remaining = input.amount;
+        const allocations: { invoiceId: string; amount: number }[] = [];
+
+        for (const inv of openInvoices) {
+          if (remaining <= 0) break;
+          const take = Math.min(remaining, inv.balanceDue);
+          if (take > 0) {
+            allocations.push({ invoiceId: inv.id, amount: take });
+            remaining -= take;
+          }
+        }
+
+        const advanceCredit = remaining;
+
+        const updatedProperty = await tx.property.update({
+          where: { id: ctx.propertyId },
+          data: { receiptSeq: { increment: 1 } },
+          select: { code: true, receiptSeq: true },
+        });
+
+        const periodTag = input.receivedOn.slice(0, 7).replace("-", "");
+        const receiptNumber = `RCP-${updatedProperty.code}-${periodTag}-${String(
+          updatedProperty.receiptSeq
+        ).padStart(4, "0")}`;
+
+        const createdPayment = await tx.payment.create({
+          data: {
+            propertyId: ctx.propertyId,
+            residentId: input.residentId,
+            amount: input.amount,
+            method: input.method as PaymentMethod,
+            reference: input.reference || null,
+            receivedOn: toDbDate(input.receivedOn),
+            receiptNumber,
+            idempotencyKey,
+            requestHash,
+            recordedById: ctx.userId,
+            allocations: {
+              create: allocations,
+            },
+          },
+          include: { allocations: true },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            organizationId: ctx.organizationId,
+            propertyId: ctx.propertyId,
+            actorId: ctx.userId,
+            action: "PAYMENT_RECORD",
+            entityType: "Payment",
+            entityId: createdPayment.id,
+            after: {
+              residentId: input.residentId,
+              amount: input.amount,
+              method: input.method,
+              receiptNumber,
+              allocations,
+              advanceCredit,
+            },
+          },
+        });
+
+        return { payment: createdPayment, replayed: false as const };
+      },
+      { maxWait: 10000, timeout: 15000 }
+    );
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const raced = await db.payment.findUnique({
+        where: { idempotencyKey },
+        include: { allocations: true },
+      });
+      if (raced) {
+        if (raced.requestHash !== requestHash) {
+          throw new ConflictError(
+            ERROR_CODES.IDEMPOTENCY_KEY_REUSED,
+            "Idempotency-Key was already used with a different request payload."
+          );
+        }
+        return { payment: raced, replayed: true };
+      }
+      throw new ConflictError(
+        ERROR_CODES.CONFLICT,
+        "Concurrent payment update detected. Please retry."
+      );
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      throw new ConflictError(
+        ERROR_CODES.CONFLICT,
+        "Concurrent payment transaction conflict. Please retry."
+      );
+    }
+    throw error;
+  }
+
+  return payment;
 }
 
 export async function listPayments(ctx: { propertyId: string }, query: ListPaymentsQuery) {
@@ -217,10 +264,14 @@ export async function listPayments(ctx: { propertyId: string }, query: ListPayme
   };
 }
 
-export async function getPaymentById(ctx: { organizationId: string }, paymentId: string) {
+export async function getPaymentById(
+  ctx: { organizationId: string; propertyId: string },
+  paymentId: string
+) {
   const payment = await db.payment.findFirst({
     where: {
       id: paymentId,
+      propertyId: ctx.propertyId,
       property: { organizationId: ctx.organizationId },
     },
     include: {
@@ -239,10 +290,15 @@ export async function getPaymentById(ctx: { organizationId: string }, paymentId:
     throw new NotFoundError("Payment not found.");
   }
 
+  const allocatedAmount = payment.allocations.reduce((sum, a) => sum + a.amount, 0);
+  const advanceCredit = payment.reversedAt ? 0 : Math.max(0, payment.amount - allocatedAmount);
+
   return {
     id: payment.id,
     receiptNumber: payment.receiptNumber,
     amount: payment.amount,
+    allocatedAmount,
+    advanceCredit,
     method: payment.method,
     reference: payment.reference,
     receivedOn: payment.receivedOn.toISOString().slice(0, 10),
@@ -348,6 +404,9 @@ export async function getResidentLedger(
     db.payment.findMany({
       where: { residentId: resident.id, propertyId: ctx.propertyId },
       orderBy: [{ receivedOn: "desc" }, { createdAt: "desc" }],
+      include: {
+        allocations: { select: { amount: true } },
+      },
     }),
     db.depositEntry.findMany({
       where: { stay: { residentId: resident.id, propertyId: ctx.propertyId } },
@@ -356,13 +415,13 @@ export async function getResidentLedger(
   ]);
 
   let totalBilled = 0;
-  let totalPaid = 0;
+  let totalAllocated = 0;
 
   const mappedInvoices = invoices.map((inv) => {
     const amounts = computeInvoiceAmounts(inv);
     if (!inv.voidedAt) {
       totalBilled += amounts.totalAmount;
-      totalPaid += amounts.paidAmount;
+      totalAllocated += amounts.paidAmount;
     }
     return {
       id: inv.id,
@@ -372,6 +431,15 @@ export async function getResidentLedger(
       ...amounts,
     };
   });
+
+  let totalPaid = 0;
+  let creditBalance = 0;
+  for (const p of payments) {
+    if (p.reversedAt) continue;
+    totalPaid += p.amount;
+    const allocatedOnPay = p.allocations.reduce((sum, a) => sum + a.amount, 0);
+    creditBalance += Math.max(0, p.amount - allocatedOnPay);
+  }
 
   let depositHeld = 0;
   for (const d of deposits) {
@@ -384,7 +452,8 @@ export async function getResidentLedger(
     summary: {
       totalBilled,
       totalPaid,
-      balanceDue: Math.max(0, totalBilled - totalPaid),
+      balanceDue: Math.max(0, totalBilled - totalAllocated),
+      creditBalance,
       depositHeld: Math.max(0, depositHeld),
     },
     invoices: mappedInvoices,

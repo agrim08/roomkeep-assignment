@@ -15,10 +15,13 @@ interface ReceiptViewProps {
 }
 
 export function ReceiptView({ paymentId, isResident = false }: ReceiptViewProps) {
-  const { data: receipt, isLoading, isError, error, refetch } = usePaymentReceipt(
-    paymentId,
-    isResident
-  );
+  const {
+    data: receipt,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = usePaymentReceipt(paymentId, isResident);
 
   if (isLoading) {
     return (
@@ -101,7 +104,7 @@ export function ReceiptView({ paymentId, isResident = false }: ReceiptViewProps)
           </div>
         </div>
 
-        {receipt.allocations.length > 0 ? (
+        {receipt.allocations.length > 0 || (receipt.advanceCredit ?? 0) > 0 ? (
           <div className="mt-5">
             <p className="mb-2 text-xs font-medium text-muted-foreground">Invoice allocations</p>
             <div className="divide-y divide-border rounded-[4px] border border-border">
@@ -116,6 +119,15 @@ export function ReceiptView({ paymentId, isResident = false }: ReceiptViewProps)
                   <Money paise={alloc.amount} className="font-medium" />
                 </div>
               ))}
+              {(receipt.advanceCredit ?? 0) > 0 ? (
+                <div className="flex items-center justify-between px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">Advance credit (future invoices)</span>
+                  <Money
+                    paise={receipt.advanceCredit ?? 0}
+                    className="font-medium text-status-success"
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}

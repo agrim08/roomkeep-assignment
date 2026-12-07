@@ -144,7 +144,7 @@ export function RecordPaymentDialog({
         <DialogHeader>
           <DialogTitle className="font-heading">Record payment</DialogTitle>
           <DialogDescription>
-            Payments allocate oldest due invoice first (FIFO) and reject overpayments.
+            Payments allocate oldest due invoice first (FIFO); excess is saved as advance credit.
           </DialogDescription>
         </DialogHeader>
 
@@ -210,9 +210,7 @@ export function RecordPaymentDialog({
                 render={({ field }) => (
                   <Select
                     value={field.value}
-                    onValueChange={(val) =>
-                      field.onChange(val as "CASH" | "UPI" | "BANK_TRANSFER")
-                    }
+                    onValueChange={(val) => field.onChange(val as "CASH" | "UPI" | "BANK_TRANSFER")}
                   >
                     <SelectTrigger className="w-full rounded-[4px]">
                       <SelectValue />

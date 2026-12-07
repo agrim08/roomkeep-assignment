@@ -18,7 +18,7 @@ export async function fetchPayments(filters: PaymentsFilters) {
 
 export async function fetchPaymentReceipt(id: string, isResident = false) {
   const path = isResident ? `/api/v1/me/payments/${id}` : `/api/v1/payments/${id}`;
-  return apiFetch<PaymentReceiptData>(path, { propertyId: null });
+  return apiFetch<PaymentReceiptData>(path, isResident ? { propertyId: null } : {});
 }
 
 export async function fetchResidentLedger(residentId: string) {

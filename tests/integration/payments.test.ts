@@ -1,11 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ConflictError, UnprocessableError } from "@/server/http/errors";
+import { ConflictError } from "@/server/http/errors";
 import { getInvoiceById, runMonthlyBilling } from "@/server/services/billing.service";
-import { recordPayment } from "@/server/services/payments.service";
+import {
+  getPaymentById,
+  getResidentLedger,
+  recordPayment,
+} from "@/server/services/payments.service";
 import { checkIn } from "@/server/services/stays.service";
 import { testDb } from "../helpers/db";
 
-describe("payments integration (partial, overpayment, idempotency)", () => {
+describe("payments integration (partial, advance credit, idempotency, concurrency)", () => {
   let orgId = "";
   let propertyId = "";
   let actorId = "";
@@ -117,7 +121,7 @@ describe("payments integration (partial, overpayment, idempotency)", () => {
     await testDb.$disconnect();
   });
 
-  it("supports partial payment, rejects overpayment with 422 OVERPAYMENT, and enforces Idempotency-Key", async () => {
+  it("supports partial payment, advance credit applied to future invoices, and Idempotency-Key", async () => {
     const ctx = { userId: actorId, organizationId: orgId, propertyId };
     const idemKey = `pay-test-${Date.now()}`;
     const payload = {
@@ -145,27 +149,94 @@ describe("payments integration (partial, overpayment, idempotency)", () => {
     expect(countAfterReplay).toBe(1);
 
     // 3. Same Idempotency-Key + different body -> 409 IDEMPOTENCY_KEY_REUSED
-    await expect(
-      recordPayment(ctx, { ...payload, amount: 100000 }, idemKey)
-    ).rejects.toSatisfy(
+    await expect(recordPayment(ctx, { ...payload, amount: 100000 }, idemKey)).rejects.toSatisfy(
       (err: unknown) =>
-        err instanceof ConflictError &&
-        err.status === 409 &&
-        err.code === "IDEMPOTENCY_KEY_REUSED"
+        err instanceof ConflictError && err.status === 409 && err.code === "IDEMPOTENCY_KEY_REUSED"
     );
 
-    // 4. Overpayment (₹6,000 against ₹2,000 remaining) -> 422 OVERPAYMENT
-    await expect(
-      recordPayment(
-        ctx,
-        { ...payload, amount: 600000 },
-        `pay-over-${Date.now()}`
-      )
-    ).rejects.toSatisfy(
-      (err: unknown) =>
-        err instanceof UnprocessableError &&
-        err.status === 422 &&
-        err.code === "OVERPAYMENT"
+    // 4. Advance payment (₹6,000 against ₹2,000 remaining) -> settles ₹2,000 + ₹4,000 credit
+    const advancePay = await recordPayment(
+      ctx,
+      { ...payload, amount: 600000 },
+      `pay-adv-${Date.now()}`
     );
+    expect(advancePay.replayed).toBe(false);
+    expect(advancePay.payment.allocations).toHaveLength(1);
+    expect(advancePay.payment.allocations[0].amount).toBe(200000);
+
+    const decAfterAdvance = await getInvoiceById({ propertyId }, invoiceId);
+    expect(decAfterAdvance.status).toBe("PAID");
+    expect(decAfterAdvance.balanceDue).toBe(0);
+
+    const receipt = await getPaymentById(
+      { organizationId: orgId, propertyId },
+      advancePay.payment.id
+    );
+    expect(receipt.allocatedAmount).toBe(200000);
+    expect(receipt.advanceCredit).toBe(400000);
+
+    const ledgerBeforeJan = await getResidentLedger(
+      { organizationId: orgId, propertyId },
+      residentId
+    );
+    expect(ledgerBeforeJan.summary.creditBalance).toBe(400000);
+    expect(ledgerBeforeJan.summary.balanceDue).toBe(0);
+
+    // 5. Future billing run (2027-01, ₹5,000) auto-applies ₹4,000 advance credit -> ₹1,000 due
+    const janRun = await runMonthlyBilling(ctx, { period: "2027-01" });
+    expect(janRun.created).toBe(1);
+
+    const janInv = await testDb.invoice.findFirstOrThrow({
+      where: {
+        residentId,
+        propertyId,
+        period: new Date("2027-01-01T00:00:00.000Z"),
+        voidedAt: null,
+      },
+    });
+    const janDetail = await getInvoiceById({ propertyId }, janInv.id);
+    expect(janDetail.totalAmount).toBe(500000);
+    expect(janDetail.paidAmount).toBe(400000);
+    expect(janDetail.balanceDue).toBe(100000);
+    expect(janDetail.status).toBe("PARTIALLY_PAID");
+
+    const ledgerAfterJan = await getResidentLedger(
+      { organizationId: orgId, propertyId },
+      residentId
+    );
+    expect(ledgerAfterJan.summary.creditBalance).toBe(0);
+    expect(ledgerAfterJan.summary.balanceDue).toBe(100000);
+  });
+
+  it("handles concurrent payments (same and different Idempotency-Key) without 500s or double allocation", async () => {
+    const ctx = { userId: actorId, organizationId: orgId, propertyId };
+    const sharedKey = `pay-concurrent-same-${Date.now()}`;
+    const payload = {
+      residentId,
+      amount: 100000, // Clears remaining ₹1,000 on 2027-01
+      method: "CASH" as const,
+      receivedOn: "2026-12-06",
+    };
+
+    // Two concurrent requests with the exact same Idempotency-Key
+    const sameKeyResults = await Promise.all([
+      recordPayment(ctx, payload, sharedKey),
+      recordPayment(ctx, payload, sharedKey),
+    ]);
+    expect(sameKeyResults[0].payment.id).toBe(sameKeyResults[1].payment.id);
+    expect(sameKeyResults.filter((r) => !r.replayed)).toHaveLength(1);
+    expect(sameKeyResults.filter((r) => r.replayed)).toHaveLength(1);
+
+    // Two concurrent requests with DIFFERENT Idempotency-Keys (both succeed as separate advances)
+    const [diffA, diffB] = await Promise.all([
+      recordPayment(ctx, { ...payload, amount: 50000 }, `pay-diff-a-${Date.now()}`),
+      recordPayment(ctx, { ...payload, amount: 50000 }, `pay-diff-b-${Date.now()}`),
+    ]);
+    expect(diffA.payment.id).not.toBe(diffB.payment.id);
+    expect(diffA.payment.receiptNumber).not.toBe(diffB.payment.receiptNumber);
+
+    const finalLedger = await getResidentLedger({ organizationId: orgId, propertyId }, residentId);
+    expect(finalLedger.summary.balanceDue).toBe(0);
+    expect(finalLedger.summary.creditBalance).toBe(100000);
   });
 });

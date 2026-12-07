@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AppProviders } from "@/components/providers/AppProviders";
+import { AppProviders, type AccessibleProperty } from "@/components/providers/AppProviders";
 import { ReceiptView } from "@/features/payments";
 import { getSessionUser } from "@/server/auth";
+import { getMe } from "@/server/services/me.service";
 
 export const metadata: Metadata = {
   title: "Payment receipt",
@@ -17,10 +18,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   }
 
   const { id } = await params;
+  const isResident = user.role === "RESIDENT";
+  let properties: AccessibleProperty[] = [];
+
+  if (!isResident) {
+    const me = await getMe(user);
+    properties = me.properties;
+  }
 
   return (
-    <AppProviders properties={[]} userRole={user.role}>
-      <ReceiptView paymentId={id} isResident={user.role === "RESIDENT"} />
+    <AppProviders properties={properties} userRole={user.role}>
+      <ReceiptView paymentId={id} isResident={isResident} />
     </AppProviders>
   );
 }

@@ -48,10 +48,12 @@ export function ResidentLedgerSection({ residentId }: ResidentLedgerSectionProps
           </h2>
           <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
             <span>
-              Billed: <Money paise={ledger.summary.totalBilled} className="font-medium text-foreground" />
+              Billed:{" "}
+              <Money paise={ledger.summary.totalBilled} className="font-medium text-foreground" />
             </span>
             <span>
-              Paid: <Money paise={ledger.summary.totalPaid} className="font-medium text-status-success" />
+              Paid:{" "}
+              <Money paise={ledger.summary.totalPaid} className="font-medium text-status-success" />
             </span>
             <span>
               Balance due:{" "}
@@ -67,16 +69,19 @@ export function ResidentLedgerSection({ residentId }: ResidentLedgerSectionProps
               Deposit held:{" "}
               <Money paise={ledger.summary.depositHeld} className="font-medium text-foreground" />
             </span>
+            {ledger.summary.creditBalance > 0 ? (
+              <span>
+                Advance credit:{" "}
+                <Money
+                  paise={ledger.summary.creditBalance}
+                  className="font-semibold text-status-success"
+                />
+              </span>
+            ) : null}
           </div>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          className="rounded-[4px]"
-          disabled={ledger.summary.balanceDue <= 0}
-          onClick={() => setPayOpen(true)}
-        >
+        <Button type="button" size="sm" className="rounded-[4px]" onClick={() => setPayOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
           Record payment
         </Button>
@@ -141,10 +146,7 @@ export function ResidentLedgerSection({ residentId }: ResidentLedgerSectionProps
           <p className="mb-2 text-xs font-medium text-muted-foreground">Recent payments</p>
           <div className="space-y-1.5">
             {ledger.payments.map((p) => (
-              <div
-                key={p.id}
-                className="flex flex-wrap items-center justify-between gap-2 text-sm"
-              >
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div className="flex items-center gap-2">
                   <span className="tabular-nums-data font-medium">{p.receiptNumber}</span>
                   <span className="text-xs text-muted-foreground">

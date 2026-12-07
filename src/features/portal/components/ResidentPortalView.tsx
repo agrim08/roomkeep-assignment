@@ -147,6 +147,11 @@ export function ResidentPortalView() {
                 <p>
                   Paid: <Money paise={ledgerQuery.data.summary.totalPaid} />
                 </p>
+                {ledgerQuery.data.summary.creditBalance > 0 ? (
+                  <p className="text-status-success">
+                    Advance credit: <Money paise={ledgerQuery.data.summary.creditBalance} />
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -215,11 +220,7 @@ export function ResidentPortalView() {
       <section aria-label="My complaints" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-heading text-lg font-semibold text-foreground">My complaints</h2>
-          <Button
-            type="button"
-            className="h-10 rounded-[4px]"
-            onClick={() => setFileOpen(true)}
-          >
+          <Button type="button" className="h-10 rounded-[4px]" onClick={() => setFileOpen(true)}>
             <Plus className="mr-1.5 h-4 w-4" />
             File complaint
           </Button>
@@ -240,7 +241,10 @@ export function ResidentPortalView() {
         ) : (
           <div className="space-y-3">
             {complaintsQuery.data.map((c) => {
-              const meta = COMPLAINT_META[c.status] ?? { label: c.status, variant: "neutral" as const };
+              const meta = COMPLAINT_META[c.status] ?? {
+                label: c.status,
+                variant: "neutral" as const,
+              };
               const canReopen = c.status === "RESOLVED" || c.status === "CLOSED";
               return (
                 <div
@@ -288,10 +292,7 @@ export function ResidentPortalView() {
           </div>
           <div className="space-y-2.5">
             {announcementsQuery.data.slice(0, 3).map((notice) => (
-              <div
-                key={notice.id}
-                className="rounded-[8px] border border-border bg-surface p-3.5"
-              >
+              <div key={notice.id} className="rounded-[8px] border border-border bg-surface p-3.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="font-medium text-foreground">{notice.title}</p>
                   <span className="text-xs text-muted-foreground">

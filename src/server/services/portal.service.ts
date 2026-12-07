@@ -1,9 +1,4 @@
-import {
-  ComplaintEventType,
-  ComplaintPriority,
-  ComplaintStatus,
-  StayStatus,
-} from "@prisma/client";
+import { ComplaintEventType, ComplaintPriority, ComplaintStatus, StayStatus } from "@prisma/client";
 import type { CreateComplaintInput, ReopenComplaintInput } from "@/schemas/complaints";
 import { db } from "@/server/db";
 import { ERROR_CODES } from "@/server/http/error-codes";
@@ -29,7 +24,11 @@ export async function getMyStay(userId: string) {
   const resident = await getResidentForUser(userId);
 
   const activeStay = await db.stay.findFirst({
-    where: { residentId: resident.id, status: StayStatus.ACTIVE },
+    where: {
+      residentId: resident.id,
+      propertyId: resident.propertyId,
+      status: StayStatus.ACTIVE,
+    },
     include: {
       bed: {
         select: {
@@ -117,7 +116,11 @@ export async function createMyComplaint(userId: string, input: CreateComplaintIn
   const resident = await getResidentForUser(userId);
 
   const activeStay = await db.stay.findFirst({
-    where: { residentId: resident.id, status: StayStatus.ACTIVE },
+    where: {
+      residentId: resident.id,
+      propertyId: resident.propertyId,
+      status: StayStatus.ACTIVE,
+    },
     select: { bed: { select: { roomId: true } } },
   });
 
@@ -193,7 +196,7 @@ export async function reopenMyComplaint(
 export async function getMyPaymentById(userId: string, paymentId: string) {
   const resident = await getResidentForUser(userId);
   const receipt = await getPaymentById(
-    { organizationId: resident.organizationId },
+    { organizationId: resident.organizationId, propertyId: resident.propertyId },
     paymentId
   );
   if (receipt.resident.id !== resident.id) {

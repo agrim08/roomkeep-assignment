@@ -25,10 +25,11 @@ export function usePaymentsList(filters: PaymentsFilters, enabled = true) {
 }
 
 export function usePaymentReceipt(paymentId: string, isResident = false) {
+  const { propertyId } = useProperty();
   return useQuery({
-    queryKey: [...queryKeys.payments.detail(paymentId), isResident],
+    queryKey: [...queryKeys.payments.detail(paymentId), propertyId, isResident],
     queryFn: () => fetchPaymentReceipt(paymentId, isResident),
-    enabled: Boolean(paymentId),
+    enabled: Boolean(paymentId) && (isResident || Boolean(propertyId)),
   });
 }
 

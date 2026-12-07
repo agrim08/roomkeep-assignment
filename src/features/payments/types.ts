@@ -39,6 +39,8 @@ export interface PaymentReceiptData {
     id: string;
     name: string;
   };
+  allocatedAmount?: number;
+  advanceCredit?: number;
   allocations: {
     invoiceId: string;
     invoiceNumber: string;
@@ -53,6 +55,7 @@ export interface ResidentLedgerData {
     totalBilled: number;
     totalPaid: number;
     balanceDue: number;
+    creditBalance: number;
     depositHeld: number;
   };
   invoices: {

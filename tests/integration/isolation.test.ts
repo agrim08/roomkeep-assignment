@@ -13,6 +13,7 @@ describe("cross-property isolation (404)", () => {
   let propertyAId = "";
   let propertyBId = "";
   let propertyBRoomId = "";
+  let propertyBPaymentId = "";
   let adminUser: {
     id: string;
     organizationId: string;
@@ -107,10 +108,41 @@ describe("cross-property isolation (404)", () => {
       role: "OWNER",
       isActive: true,
     };
+
+    const residentB = await testDb.resident.create({
+      data: {
+        organizationId: org.id,
+        propertyId: propB.id,
+        fullName: "Beta Resident",
+        phone: "9877665544",
+        emergencyName: "Parent",
+        emergencyPhone: "9877665545",
+        idType: "PAN",
+        idLast4: "3322",
+        status: "ACTIVE",
+      },
+    });
+
+    const paymentB = await testDb.payment.create({
+      data: {
+        propertyId: propB.id,
+        residentId: residentB.id,
+        amount: 800000,
+        method: "UPI",
+        receivedOn: new Date("2026-12-05T00:00:00.000Z"),
+        receiptNumber: `RCP-ISO-${Date.now()}`,
+        idempotencyKey: `iso-pay-${Date.now()}`,
+        requestHash: `iso-hash-${Date.now()}`,
+        recordedById: owner.id,
+      },
+    });
+    propertyBPaymentId = paymentB.id;
   });
 
   afterAll(async () => {
     if (orgId) {
+      await testDb.payment.deleteMany({ where: { property: { organizationId: orgId } } });
+      await testDb.resident.deleteMany({ where: { organizationId: orgId } });
       await testDb.room.deleteMany({ where: { property: { organizationId: orgId } } });
       await testDb.staffProperty.deleteMany({ where: { property: { organizationId: orgId } } });
       await testDb.user.deleteMany({ where: { organizationId: orgId } });
@@ -158,5 +190,46 @@ describe("cross-property isolation (404)", () => {
       })
     );
     expect(resOwner.status).toBe(200);
+  });
+
+  it("blocks cross-property access on GET /api/v1/payments/[id] with 404", async () => {
+    const { GET: getPaymentHandler } = await import("@/app/api/v1/payments/[id]/route");
+
+    // 1. Alpha Admin tries with Property A header -> 404
+    mockGetSessionUser.mockResolvedValue(adminUser);
+    const resAdminPropA = await getPaymentHandler(
+      new NextRequest(`http://localhost:3000/api/v1/payments/${propertyBPaymentId}`, {
+        headers: { "x-property-id": propertyAId },
+      }),
+      { params: Promise.resolve({ id: propertyBPaymentId }) }
+    );
+    expect(resAdminPropA.status).toBe(404);
+
+    // 2. Alpha Admin tries with Property B header -> 404
+    const resAdminPropB = await getPaymentHandler(
+      new NextRequest(`http://localhost:3000/api/v1/payments/${propertyBPaymentId}`, {
+        headers: { "x-property-id": propertyBId },
+      }),
+      { params: Promise.resolve({ id: propertyBPaymentId }) }
+    );
+    expect(resAdminPropB.status).toBe(404);
+
+    // 3. Owner scoped to Property A -> 404; scoped to Property B -> 200
+    mockGetSessionUser.mockResolvedValue(ownerUser);
+    const resOwnerPropA = await getPaymentHandler(
+      new NextRequest(`http://localhost:3000/api/v1/payments/${propertyBPaymentId}`, {
+        headers: { "x-property-id": propertyAId },
+      }),
+      { params: Promise.resolve({ id: propertyBPaymentId }) }
+    );
+    expect(resOwnerPropA.status).toBe(404);
+
+    const resOwnerPropB = await getPaymentHandler(
+      new NextRequest(`http://localhost:3000/api/v1/payments/${propertyBPaymentId}`, {
+        headers: { "x-property-id": propertyBId },
+      }),
+      { params: Promise.resolve({ id: propertyBPaymentId }) }
+    );
+    expect(resOwnerPropB.status).toBe(200);
   });
 });
