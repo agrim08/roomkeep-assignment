@@ -69,10 +69,28 @@ export async function runMonthlyBilling(ctx: BillingContext, input: RunBillingIn
   const periodLast = lastDayOfMonth(input.period);
   const periodDbDate = toDbDate(periodFirst);
 
-  const property = await db.property.findFirst({
-    where: { id: ctx.propertyId, organizationId: ctx.organizationId },
-    select: { id: true, code: true, dueDaysAfterPeriodStart: true },
-  });
+  const [property, stays] = await Promise.all([
+    db.property.findFirst({
+      where: { id: ctx.propertyId, organizationId: ctx.organizationId },
+      select: { id: true, code: true, dueDaysAfterPeriodStart: true },
+    }),
+    db.stay.findMany({
+      where: {
+        propertyId: ctx.propertyId,
+        startDate: { lte: toDbDate(periodLast) },
+        OR: [{ endDate: null }, { endDate: { gte: periodDbDate } }],
+      },
+      include: {
+        bed: {
+          select: {
+            label: true,
+            room: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: { startDate: "asc" },
+    }),
+  ]);
 
   if (!property) {
     throw new NotFoundError("Property not found.");
@@ -81,23 +99,6 @@ export async function runMonthlyBilling(ctx: BillingContext, input: RunBillingIn
   const dueDateStr = addDays(periodFirst, property.dueDaysAfterPeriodStart);
   const dueDbDate = toDbDate(dueDateStr);
 
-  const stays = await db.stay.findMany({
-    where: {
-      propertyId: ctx.propertyId,
-      startDate: { lte: toDbDate(periodLast) },
-      OR: [{ endDate: null }, { endDate: { gte: periodDbDate } }],
-    },
-    include: {
-      bed: {
-        select: {
-          label: true,
-          room: { select: { name: true } },
-        },
-      },
-    },
-    orderBy: { startDate: "asc" },
-  });
-
   const staysByResident = new Map<string, typeof stays>();
   for (const stay of stays) {
     const existing = staysByResident.get(stay.residentId) ?? [];
@@ -105,9 +106,16 @@ export async function runMonthlyBilling(ctx: BillingContext, input: RunBillingIn
     staysByResident.set(stay.residentId, existing);
   }
 
-  let created = 0;
-  let skipped = 0;
-  const periodCompact = input.period.replace("-", "");
+  const candidates: {
+    residentId: string;
+    lines: {
+      stayId: string;
+      kind: InvoiceLineKind;
+      description: string;
+      amount: number;
+    }[];
+    totalAmount: number;
+  }[] = [];
 
   for (const [residentId, residentStays] of staysByResident.entries()) {
     const linesToCreate: {
@@ -137,123 +145,175 @@ export async function runMonthlyBilling(ctx: BillingContext, input: RunBillingIn
       }
     }
 
-    if (linesToCreate.length === 0) {
-      continue;
-    }
-
-    try {
-      const result = await db.$transaction(
-        async (tx) => {
-          // Lock Resident row so concurrent billing runs / payments serialize credit allocation safely.
-          await tx.$queryRaw`
-            SELECT id FROM "Resident"
-            WHERE id = ${residentId} AND "propertyId" = ${ctx.propertyId}
-            FOR UPDATE
-          `;
-
-          const existingInvoice = await tx.invoice.findFirst({
-            where: {
-              residentId,
-              period: periodDbDate,
-              voidedAt: null,
-            },
-            select: { id: true },
-          });
-
-          if (existingInvoice) {
-            return "SKIPPED" as const;
-          }
-
-          const updatedProperty = await tx.property.update({
-            where: { id: property.id },
-            data: { invoiceSeq: { increment: 1 } },
-            select: { invoiceSeq: true },
-          });
-
-          const seqStr = String(updatedProperty.invoiceSeq).padStart(4, "0");
-          const invoiceNumber = `INV-${property.code}-${periodCompact}-${seqStr}`;
-
-          const newInvoice = await tx.invoice.create({
-            data: {
-              propertyId: ctx.propertyId,
-              residentId,
-              period: periodDbDate,
-              number: invoiceNumber,
-              dueDate: dueDbDate,
-              lines: {
-                create: linesToCreate,
-              },
-            },
-            select: { id: true },
-          });
-
-          // Auto-apply any unallocated advance payment credit (FIFO by payment date).
-          const residentPayments = await tx.payment.findMany({
-            where: {
-              propertyId: ctx.propertyId,
-              residentId,
-              reversedAt: null,
-            },
-            orderBy: [{ receivedOn: "asc" }, { createdAt: "asc" }],
-            select: {
-              id: true,
-              amount: true,
-              allocations: { select: { amount: true } },
-            },
-          });
-
-          let invoiceRemaining = linesToCreate.reduce((sum, line) => sum + line.amount, 0);
-          const creditAllocations: { paymentId: string; invoiceId: string; amount: number }[] = [];
-
-          for (const pay of residentPayments) {
-            if (invoiceRemaining <= 0) break;
-            const allocatedSoFar = pay.allocations.reduce((sum, a) => sum + a.amount, 0);
-            const availableCredit = pay.amount - allocatedSoFar;
-            if (availableCredit <= 0) continue;
-
-            const take = Math.min(invoiceRemaining, availableCredit);
-            creditAllocations.push({
-              paymentId: pay.id,
-              invoiceId: newInvoice.id,
-              amount: take,
-            });
-            invoiceRemaining -= take;
-          }
-
-          if (creditAllocations.length > 0) {
-            await tx.paymentAllocation.createMany({ data: creditAllocations });
-          }
-
-          return "CREATED" as const;
-        },
-        { maxWait: 10000, timeout: 15000 }
-      );
-
-      if (result === "CREATED") {
-        created += 1;
-      } else {
-        skipped += 1;
-      }
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        skipped += 1;
-        continue;
-      }
-      throw error;
+    if (linesToCreate.length > 0) {
+      candidates.push({
+        residentId,
+        lines: linesToCreate,
+        totalAmount: linesToCreate.reduce((sum, l) => sum + l.amount, 0),
+      });
     }
   }
 
-  await db.auditLog.create({
-    data: {
-      organizationId: ctx.organizationId,
-      propertyId: ctx.propertyId,
-      actorId: ctx.userId,
-      action: "BILLING_RUN",
-      entityType: "Property",
-      entityId: ctx.propertyId,
-      after: { period: input.period, created, skipped },
+  if (candidates.length === 0) {
+    await db.auditLog.create({
+      data: {
+        organizationId: ctx.organizationId,
+        propertyId: ctx.propertyId,
+        actorId: ctx.userId,
+        action: "BILLING_RUN",
+        entityType: "Property",
+        entityId: ctx.propertyId,
+        after: { period: input.period, created: 0, skipped: 0 },
+      },
+    });
+    return { period: input.period, created: 0, skipped: 0 };
+  }
+
+  const periodCompact = input.period.replace("-", "");
+  const candidateResidentIds = candidates.map((c) => c.residentId).sort();
+
+  const { created, skipped } = await db.$transaction(
+    async (tx) => {
+      // Lock all candidate residents in deterministic ID order so billing & payments serialize cleanly.
+      await tx.$queryRaw`
+        SELECT id FROM "Resident"
+        WHERE id IN (${Prisma.join(candidateResidentIds)})
+          AND "propertyId" = ${ctx.propertyId}
+        ORDER BY id
+        FOR UPDATE
+      `;
+
+      const existingInvoices = await tx.invoice.findMany({
+        where: {
+          residentId: { in: candidateResidentIds },
+          period: periodDbDate,
+          voidedAt: null,
+        },
+        select: { residentId: true },
+      });
+
+      const existingSet = new Set(existingInvoices.map((inv) => inv.residentId));
+      const toCreate = candidates.filter((c) => !existingSet.has(c.residentId));
+      const skippedCount = candidates.length - toCreate.length;
+
+      if (toCreate.length > 0) {
+        const toCreateIds = toCreate.map((c) => c.residentId);
+
+        const [creditRows, updatedProperty] = await Promise.all([
+          tx.$queryRaw<{ id: string; residentId: string; availableCredit: number }[]>`
+            SELECT
+              p.id,
+              p."residentId",
+              (p.amount - COALESCE(SUM(pa.amount), 0))::int AS "availableCredit"
+            FROM "Payment" p
+            LEFT JOIN "PaymentAllocation" pa ON pa."paymentId" = p.id
+            WHERE p."propertyId" = ${ctx.propertyId}
+              AND p."residentId" IN (${Prisma.join(toCreateIds)})
+              AND p."reversedAt" IS NULL
+            GROUP BY p.id, p."residentId", p.amount, p."receivedOn", p."createdAt"
+            HAVING p.amount > COALESCE(SUM(pa.amount), 0)
+            ORDER BY p."receivedOn" ASC, p."createdAt" ASC
+          `,
+          tx.property.update({
+            where: { id: property.id },
+            data: { invoiceSeq: { increment: toCreate.length } },
+            select: { invoiceSeq: true },
+          }),
+        ]);
+
+        const startSeq = updatedProperty.invoiceSeq - toCreate.length + 1;
+
+        const createdInvoices = await tx.invoice.createManyAndReturn({
+          data: toCreate.map((c, idx) => ({
+            propertyId: ctx.propertyId,
+            residentId: c.residentId,
+            period: periodDbDate,
+            number: `INV-${property.code}-${periodCompact}-${String(startSeq + idx).padStart(4, "0")}`,
+            dueDate: dueDbDate,
+          })),
+          select: { id: true, residentId: true },
+        });
+
+        const invoiceIdByResident = new Map(createdInvoices.map((inv) => [inv.residentId, inv.id]));
+
+        const invoiceLineRows: {
+          invoiceId: string;
+          stayId: string;
+          kind: InvoiceLineKind;
+          description: string;
+          amount: number;
+        }[] = [];
+
+        const creditsByResident = new Map<string, { id: string; availableCredit: number }[]>();
+        for (const row of creditRows) {
+          const list = creditsByResident.get(row.residentId) ?? [];
+          list.push({ id: row.id, availableCredit: Number(row.availableCredit) });
+          creditsByResident.set(row.residentId, list);
+        }
+
+        const creditAllocationRows: {
+          paymentId: string;
+          invoiceId: string;
+          amount: number;
+        }[] = [];
+
+        for (const candidate of toCreate) {
+          const invoiceId = invoiceIdByResident.get(candidate.residentId);
+          if (!invoiceId) continue;
+
+          for (const line of candidate.lines) {
+            invoiceLineRows.push({
+              invoiceId,
+              stayId: line.stayId,
+              kind: line.kind,
+              description: line.description,
+              amount: line.amount,
+            });
+          }
+
+          let remaining = candidate.totalAmount;
+          const payCredits = creditsByResident.get(candidate.residentId) ?? [];
+          for (const credit of payCredits) {
+            if (remaining <= 0) break;
+            if (credit.availableCredit <= 0) continue;
+            const take = Math.min(remaining, credit.availableCredit);
+            creditAllocationRows.push({
+              paymentId: credit.id,
+              invoiceId,
+              amount: take,
+            });
+            credit.availableCredit -= take;
+            remaining -= take;
+          }
+        }
+
+        await tx.invoiceLine.createMany({ data: invoiceLineRows });
+
+        if (creditAllocationRows.length > 0) {
+          await tx.paymentAllocation.createMany({ data: creditAllocationRows });
+        }
+      }
+
+      await tx.auditLog.create({
+        data: {
+          organizationId: ctx.organizationId,
+          propertyId: ctx.propertyId,
+          actorId: ctx.userId,
+          action: "BILLING_RUN",
+          entityType: "Property",
+          entityId: ctx.propertyId,
+          after: {
+            period: input.period,
+            created: toCreate.length,
+            skipped: skippedCount,
+          },
+        },
+      });
+
+      return { created: toCreate.length, skipped: skippedCount };
     },
-  });
+    { maxWait: 10000, timeout: 15000 }
+  );
 
   return { period: input.period, created, skipped };
 }
