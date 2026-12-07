@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && node scripts/vercel-prepare.mjs && next build",
+    "vercel-build": "pnpm build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint",
@@ -16,6 +17,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset-demo": "tsx prisma/reset-demo.ts",
+    "postinstall": "prisma generate",
     "prepare": "husky"
   },
   "dependencies": {

@@ -43,13 +43,25 @@ export function LoginForm() {
   async function onSubmit(values: LoginInput) {
     setAuthError(null);
 
-    const result = await signIn("credentials", {
-      email: values.email,
-      password: values.password,
-      redirect: false,
-    });
+    let result: Awaited<ReturnType<typeof signIn>> | undefined;
+    try {
+      result = await signIn("credentials", {
+        email: values.email,
+        password: values.password,
+        redirect: false,
+      });
+    } catch {
+      setAuthError(
+        "Too many sign-in attempts or network error. Please wait a minute and try again."
+      );
+      return;
+    }
 
     if (!result || result.error) {
+      if (result?.status === 429 || result?.code === "rate_limited") {
+        setAuthError("Too many sign-in attempts. Please wait a minute and try again.");
+        return;
+      }
       setAuthError("Invalid email or password, or your account is inactive.");
       return;
     }
