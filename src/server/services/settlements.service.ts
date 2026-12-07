@@ -1,45 +1,52 @@
 import {
   DepositEntryType,
   PaymentMethod,
+  Prisma,
   ResidentStatus,
   SettlementStatus,
   StayStatus,
+  type UserRole,
 } from "@prisma/client";
-import type {
-  FinalizeSettlementInput,
-  UpsertSettlementDraftInput,
-} from "@/schemas/settlements";
+import type { FinalizeSettlementInput, UpsertSettlementDraftInput } from "@/schemas/settlements";
 import { db } from "@/server/db";
+import { assertBackdateAuthorized } from "@/server/http/backdate";
 import { ERROR_CODES } from "@/server/http/error-codes";
-import {
-  ConflictError,
-  NotFoundError,
-  UnprocessableError,
-} from "@/server/http/errors";
+import { ConflictError, NotFoundError, UnprocessableError } from "@/server/http/errors";
 import { computeInvoiceAmounts } from "./billing.service";
 
 export interface SettlementContext {
   userId: string;
   organizationId: string;
   propertyId: string;
+  userRole?: UserRole;
 }
+
+type DbClient = Prisma.TransactionClient | typeof db;
 
 function toDbDate(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00.000Z`);
 }
 
+function isSerializationOrUniqueConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === "P2002" || error.code === "P2034")
+  );
+}
+
 async function getStayDuesAndDeposit(
+  client: DbClient,
   propertyId: string,
   stayId: string,
   residentId: string,
   fallbackDeposit: number
 ) {
   const [depositEntries, invoices] = await Promise.all([
-    db.depositEntry.findMany({
+    client.depositEntry.findMany({
       where: { stayId, type: DepositEntryType.COLLECTED },
       select: { amount: true },
     }),
-    db.invoice.findMany({
+    client.invoice.findMany({
       where: { propertyId, residentId, voidedAt: null },
       orderBy: [{ dueDate: "asc" }, { period: "asc" }],
       include: {
@@ -88,6 +95,7 @@ export async function getSettlement(ctx: { propertyId: string }, stayId: string)
   }
 
   const { depositHeld, outstandingDues } = await getStayDuesAndDeposit(
+    db,
     ctx.propertyId,
     stay.id,
     stay.residentId,
@@ -143,6 +151,7 @@ export async function upsertSettlementDraft(
   }
 
   const { depositHeld, outstandingDues } = await getStayDuesAndDeposit(
+    db,
     ctx.propertyId,
     stay.id,
     stay.residentId,
@@ -170,49 +179,52 @@ export async function upsertSettlementDraft(
     );
   }
 
-  return db.$transaction(async (tx) => {
-    const settlement = await tx.settlement.upsert({
-      where: { stayId: stay.id },
-      update: {
-        depositHeld,
-        duesAdjusted,
-        totalDeductions,
-        refundable,
-        preparedById: ctx.userId,
-        lines: {
-          deleteMany: {},
-          create: input.lines,
+  return db.$transaction(
+    async (tx) => {
+      const settlement = await tx.settlement.upsert({
+        where: { stayId: stay.id },
+        update: {
+          depositHeld,
+          duesAdjusted,
+          totalDeductions,
+          refundable,
+          preparedById: ctx.userId,
+          lines: {
+            deleteMany: {},
+            create: input.lines,
+          },
         },
-      },
-      create: {
-        stayId: stay.id,
-        status: SettlementStatus.DRAFT,
-        depositHeld,
-        duesAdjusted,
-        totalDeductions,
-        refundable,
-        preparedById: ctx.userId,
-        lines: {
-          create: input.lines,
+        create: {
+          stayId: stay.id,
+          status: SettlementStatus.DRAFT,
+          depositHeld,
+          duesAdjusted,
+          totalDeductions,
+          refundable,
+          preparedById: ctx.userId,
+          lines: {
+            create: input.lines,
+          },
         },
-      },
-      include: { lines: true },
-    });
+        include: { lines: true },
+      });
 
-    await tx.auditLog.create({
-      data: {
-        organizationId: ctx.organizationId,
-        propertyId: ctx.propertyId,
-        actorId: ctx.userId,
-        action: "SETTLEMENT_DRAFT",
-        entityType: "Settlement",
-        entityId: settlement.id,
-        after: { depositHeld, totalDeductions, duesAdjusted, refundable },
-      },
-    });
+      await tx.auditLog.create({
+        data: {
+          organizationId: ctx.organizationId,
+          propertyId: ctx.propertyId,
+          actorId: ctx.userId,
+          action: "SETTLEMENT_DRAFT",
+          entityType: "Settlement",
+          entityId: settlement.id,
+          after: { depositHeld, totalDeductions, duesAdjusted, refundable },
+        },
+      });
 
-    return settlement;
-  });
+      return settlement;
+    },
+    { maxWait: 10000, timeout: 15000 }
+  );
 }
 
 export async function finalizeSettlement(
@@ -220,198 +232,238 @@ export async function finalizeSettlement(
   stayId: string,
   input: FinalizeSettlementInput
 ) {
-  return db.$transaction(async (tx) => {
-    const stay = await tx.stay.findFirst({
-      where: { id: stayId, propertyId: ctx.propertyId },
-      include: {
-        settlement: { include: { lines: true } },
+  assertBackdateAuthorized({
+    dateStr: input.endDate,
+    userRole: ctx.userRole,
+    fieldLabel: "Checkout date",
+    allowFuture: true,
+  });
+
+  try {
+    return await db.$transaction(
+      async (tx) => {
+        // Lock the Stay row so concurrent finalize calls serialize cleanly instead of racing.
+        const lockedRows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "Stay"
+          WHERE id = ${stayId} AND "propertyId" = ${ctx.propertyId}
+          FOR UPDATE
+        `;
+
+        if (lockedRows.length === 0) {
+          throw new NotFoundError("Stay not found.");
+        }
+
+        const [stay, existingRefund] = await Promise.all([
+          tx.stay.findUnique({
+            where: { id: stayId },
+            include: { settlement: { include: { lines: true } } },
+          }),
+          tx.depositEntry.findFirst({
+            where: { stayId, type: DepositEntryType.REFUNDED },
+            select: { id: true },
+          }),
+        ]);
+
+        if (!stay || stay.propertyId !== ctx.propertyId) {
+          throw new NotFoundError("Stay not found.");
+        }
+
+        if (stay.settlement?.status === SettlementStatus.FINALIZED || existingRefund) {
+          throw new ConflictError(
+            ERROR_CODES.SETTLEMENT_FINALIZED,
+            "Settlement has already been finalized."
+          );
+        }
+
+        if (stay.status !== StayStatus.ACTIVE) {
+          throw new ConflictError(
+            ERROR_CODES.INVALID_STATE_TRANSITION,
+            "Only an active stay can be settled."
+          );
+        }
+
+        const startStr = stay.startDate.toISOString().slice(0, 10);
+        if (input.endDate < startStr) {
+          throw new UnprocessableError(
+            ERROR_CODES.VALIDATION_ERROR,
+            `Checkout date cannot be before check-in date (${startStr}).`
+          );
+        }
+
+        const { depositHeld, outstandingDues, openInvoices } = await getStayDuesAndDeposit(
+          tx,
+          ctx.propertyId,
+          stay.id,
+          stay.residentId,
+          stay.depositAmount
+        );
+
+        const totalDeductions = stay.settlement?.totalDeductions ?? 0;
+        const duesAdjusted = stay.settlement?.duesAdjusted ?? 0;
+        const refundable = depositHeld - totalDeductions - duesAdjusted;
+
+        if (refundable < 0) {
+          throw new UnprocessableError(
+            ERROR_CODES.REFUND_EXCEEDS_REFUNDABLE,
+            "Refundable amount cannot be negative."
+          );
+        }
+
+        if (outstandingDues - duesAdjusted > 0) {
+          throw new UnprocessableError(
+            ERROR_CODES.DUES_OUTSTANDING,
+            "Outstanding dues must be paid or adjusted against deposit before finalizing."
+          );
+        }
+
+        const depositEntriesToCreate: Prisma.DepositEntryCreateManyInput[] = [];
+
+        if (duesAdjusted > 0) {
+          let remaining = duesAdjusted;
+          const allocations: { invoiceId: string; amount: number }[] = [];
+          for (const inv of openInvoices) {
+            if (remaining <= 0) break;
+            const take = Math.min(remaining, inv.balanceDue);
+            if (take > 0) {
+              allocations.push({ invoiceId: inv.id, amount: take });
+              remaining -= take;
+            }
+          }
+
+          const updatedProperty = await tx.property.update({
+            where: { id: ctx.propertyId },
+            data: { receiptSeq: { increment: 1 } },
+            select: { code: true, receiptSeq: true },
+          });
+
+          const periodTag = input.endDate.slice(0, 7).replace("-", "");
+          const receiptNumber = `RCP-${updatedProperty.code}-${periodTag}-${String(
+            updatedProperty.receiptSeq
+          ).padStart(4, "0")}`;
+
+          await tx.payment.create({
+            data: {
+              propertyId: ctx.propertyId,
+              residentId: stay.residentId,
+              amount: duesAdjusted,
+              method: PaymentMethod.DEPOSIT_ADJUSTMENT,
+              reference: `Settlement ${stay.id}`,
+              receivedOn: toDbDate(input.endDate),
+              receiptNumber,
+              idempotencyKey: `settlement-adj-${stay.id}`,
+              requestHash: `settlement-adj-${stay.id}`,
+              recordedById: ctx.userId,
+              allocations: { create: allocations },
+            },
+          });
+
+          depositEntriesToCreate.push({
+            stayId: stay.id,
+            type: DepositEntryType.ADJUSTED_TO_DUES,
+            amount: duesAdjusted,
+            method: PaymentMethod.DEPOSIT_ADJUSTMENT,
+            note: "Adjusted against outstanding dues at checkout",
+            createdById: ctx.userId,
+          });
+        }
+
+        if (totalDeductions > 0) {
+          depositEntriesToCreate.push({
+            stayId: stay.id,
+            type: DepositEntryType.DEDUCTED,
+            amount: totalDeductions,
+            note: "Itemised checkout deductions",
+            createdById: ctx.userId,
+          });
+        }
+
+        if (refundable > 0) {
+          depositEntriesToCreate.push({
+            stayId: stay.id,
+            type: DepositEntryType.REFUNDED,
+            amount: refundable,
+            method: input.refundMethod as PaymentMethod,
+            note: "Security deposit refund at checkout",
+            createdById: ctx.userId,
+          });
+        }
+
+        if (depositEntriesToCreate.length > 0) {
+          await tx.depositEntry.createMany({ data: depositEntriesToCreate });
+        }
+
+        const finalized = await tx.settlement.upsert({
+          where: { stayId: stay.id },
+          update: {
+            status: SettlementStatus.FINALIZED,
+            depositHeld,
+            duesAdjusted,
+            totalDeductions,
+            refundable,
+            finalizedById: ctx.userId,
+            finalizedAt: new Date(),
+          },
+          create: {
+            stayId: stay.id,
+            status: SettlementStatus.FINALIZED,
+            depositHeld,
+            duesAdjusted,
+            totalDeductions,
+            refundable,
+            preparedById: ctx.userId,
+            finalizedById: ctx.userId,
+            finalizedAt: new Date(),
+          },
+          include: { lines: true },
+        });
+
+        await Promise.all([
+          tx.stay.update({
+            where: { id: stay.id },
+            data: {
+              status: StayStatus.ENDED,
+              endDate: toDbDate(input.endDate),
+            },
+          }),
+          tx.resident.update({
+            where: { id: stay.residentId },
+            data: { status: ResidentStatus.FORMER },
+          }),
+          tx.auditLog.create({
+            data: {
+              organizationId: ctx.organizationId,
+              propertyId: ctx.propertyId,
+              actorId: ctx.userId,
+              action: "SETTLEMENT_FINALIZE",
+              entityType: "Settlement",
+              entityId: finalized.id,
+              after: {
+                stayId: stay.id,
+                endDate: input.endDate,
+                depositHeld,
+                totalDeductions,
+                duesAdjusted,
+                refundable,
+              },
+            },
+          }),
+        ]);
+
+        return finalized;
       },
-    });
-
-    if (!stay) {
-      throw new NotFoundError("Stay not found.");
-    }
-
-    if (stay.settlement?.status === SettlementStatus.FINALIZED) {
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        maxWait: 10000,
+        timeout: 15000,
+      }
+    );
+  } catch (error) {
+    if (isSerializationOrUniqueConflict(error)) {
       throw new ConflictError(
         ERROR_CODES.SETTLEMENT_FINALIZED,
         "Settlement has already been finalized."
       );
     }
-
-    if (stay.status !== StayStatus.ACTIVE) {
-      throw new ConflictError(
-        ERROR_CODES.INVALID_STATE_TRANSITION,
-        "Only an active stay can be settled."
-      );
-    }
-
-    const startStr = stay.startDate.toISOString().slice(0, 10);
-    if (input.endDate < startStr) {
-      throw new UnprocessableError(
-        ERROR_CODES.VALIDATION_ERROR,
-        `Checkout date cannot be before check-in date (${startStr}).`
-      );
-    }
-
-    const { depositHeld, outstandingDues, openInvoices } = await getStayDuesAndDeposit(
-      ctx.propertyId,
-      stay.id,
-      stay.residentId,
-      stay.depositAmount
-    );
-
-    const totalDeductions = stay.settlement?.totalDeductions ?? 0;
-    const duesAdjusted = stay.settlement?.duesAdjusted ?? 0;
-    const refundable = depositHeld - totalDeductions - duesAdjusted;
-
-    if (refundable < 0) {
-      throw new UnprocessableError(
-        ERROR_CODES.REFUND_EXCEEDS_REFUNDABLE,
-        "Refundable amount cannot be negative."
-      );
-    }
-
-    if (outstandingDues - duesAdjusted > 0) {
-      throw new UnprocessableError(
-        ERROR_CODES.DUES_OUTSTANDING,
-        "Outstanding dues must be paid or adjusted against deposit before finalizing."
-      );
-    }
-
-    if (duesAdjusted > 0) {
-      let remaining = duesAdjusted;
-      const allocations: { invoiceId: string; amount: number }[] = [];
-      for (const inv of openInvoices) {
-        if (remaining <= 0) break;
-        const take = Math.min(remaining, inv.balanceDue);
-        if (take > 0) {
-          allocations.push({ invoiceId: inv.id, amount: take });
-          remaining -= take;
-        }
-      }
-
-      const updatedProperty = await tx.property.update({
-        where: { id: ctx.propertyId },
-        data: { receiptSeq: { increment: 1 } },
-        select: { code: true, receiptSeq: true },
-      });
-
-      const periodTag = input.endDate.slice(0, 7).replace("-", "");
-      const receiptNumber = `RCP-${updatedProperty.code}-${periodTag}-${String(
-        updatedProperty.receiptSeq
-      ).padStart(4, "0")}`;
-
-      await tx.payment.create({
-        data: {
-          propertyId: ctx.propertyId,
-          residentId: stay.residentId,
-          amount: duesAdjusted,
-          method: PaymentMethod.DEPOSIT_ADJUSTMENT,
-          reference: `Settlement ${stay.id}`,
-          receivedOn: toDbDate(input.endDate),
-          receiptNumber,
-          idempotencyKey: `settlement-adj-${stay.id}`,
-          requestHash: `settlement-adj-${stay.id}`,
-          recordedById: ctx.userId,
-          allocations: { create: allocations },
-        },
-      });
-
-      await tx.depositEntry.create({
-        data: {
-          stayId: stay.id,
-          type: DepositEntryType.ADJUSTED_TO_DUES,
-          amount: duesAdjusted,
-          method: PaymentMethod.DEPOSIT_ADJUSTMENT,
-          note: "Adjusted against outstanding dues at checkout",
-          createdById: ctx.userId,
-        },
-      });
-    }
-
-    if (totalDeductions > 0) {
-      await tx.depositEntry.create({
-        data: {
-          stayId: stay.id,
-          type: DepositEntryType.DEDUCTED,
-          amount: totalDeductions,
-          note: "Itemised checkout deductions",
-          createdById: ctx.userId,
-        },
-      });
-    }
-
-    if (refundable > 0) {
-      await tx.depositEntry.create({
-        data: {
-          stayId: stay.id,
-          type: DepositEntryType.REFUNDED,
-          amount: refundable,
-          method: input.refundMethod as PaymentMethod,
-          note: "Security deposit refund at checkout",
-          createdById: ctx.userId,
-        },
-      });
-    }
-
-    const finalized = await tx.settlement.upsert({
-      where: { stayId: stay.id },
-      update: {
-        status: SettlementStatus.FINALIZED,
-        depositHeld,
-        duesAdjusted,
-        totalDeductions,
-        refundable,
-        finalizedById: ctx.userId,
-        finalizedAt: new Date(),
-      },
-      create: {
-        stayId: stay.id,
-        status: SettlementStatus.FINALIZED,
-        depositHeld,
-        duesAdjusted,
-        totalDeductions,
-        refundable,
-        preparedById: ctx.userId,
-        finalizedById: ctx.userId,
-        finalizedAt: new Date(),
-      },
-      include: { lines: true },
-    });
-
-    await tx.stay.update({
-      where: { id: stay.id },
-      data: {
-        status: StayStatus.ENDED,
-        endDate: toDbDate(input.endDate),
-      },
-    });
-
-    await tx.resident.update({
-      where: { id: stay.residentId },
-      data: { status: ResidentStatus.FORMER },
-    });
-
-    await tx.auditLog.create({
-      data: {
-        organizationId: ctx.organizationId,
-        propertyId: ctx.propertyId,
-        actorId: ctx.userId,
-        action: "SETTLEMENT_FINALIZE",
-        entityType: "Settlement",
-        entityId: finalized.id,
-        after: {
-          stayId: stay.id,
-          endDate: input.endDate,
-          depositHeld,
-          totalDeductions,
-          duesAdjusted,
-          refundable,
-        },
-      },
-    });
-
-    return finalized;
-  });
+    throw error;
+  }
 }
