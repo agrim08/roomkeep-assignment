@@ -81,3 +81,25 @@ export interface SettlementDetailsResponse {
     }[];
   } | null;
 }
+
+export interface ResidentImportRowResult {
+  rowNumber: number;
+  fullName: string;
+  phone: string;
+  email: string;
+  emergencyName: string;
+  emergencyPhone: string;
+  idType: string;
+  idLast4: string;
+  status: "VALID" | "CREATED" | "ERROR";
+  errors: string[];
+}
+
+export interface ResidentImportResponse {
+  mode: "preview" | "commit";
+  totalCount: number;
+  validCount: number;
+  failedCount: number;
+  createdCount: number;
+  results: ResidentImportRowResult[];
+}

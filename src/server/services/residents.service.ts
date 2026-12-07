@@ -1,11 +1,13 @@
 import { Prisma, StayStatus } from "@prisma/client";
-import type {
-  CreateResidentInput,
-  ListResidentsQuery,
-  UpdateResidentInput,
+import {
+  createResidentSchema,
+  type CreateResidentInput,
+  type ImportResidentsInput,
+  type ListResidentsQuery,
+  type UpdateResidentInput,
 } from "@/schemas/residents";
 import { db } from "@/server/db";
-import { NotFoundError } from "@/server/http";
+import { NotFoundError } from "@/server/http/errors";
 
 export interface TenantPropertyContext {
   organizationId: string;
@@ -134,9 +136,7 @@ export async function getResidentById(ctx: TenantPropertyContext, residentId: st
       monthlyRent: s.monthlyRent,
       depositAmount: s.depositAmount,
       noticeDate: s.noticeDate ? s.noticeDate.toISOString().slice(0, 10) : null,
-      expectedExitDate: s.expectedExitDate
-        ? s.expectedExitDate.toISOString().slice(0, 10)
-        : null,
+      expectedExitDate: s.expectedExitDate ? s.expectedExitDate.toISOString().slice(0, 10) : null,
       status: s.status,
     })),
   };
@@ -189,4 +189,145 @@ export async function updateResident(
       ...(input.idLast4 !== undefined ? { idLast4: input.idLast4.toUpperCase() } : {}),
     },
   });
+}
+
+export interface ResidentImportRowResult {
+  rowNumber: number;
+  fullName: string;
+  phone: string;
+  email: string;
+  emergencyName: string;
+  emergencyPhone: string;
+  idType: string;
+  idLast4: string;
+  status: "VALID" | "CREATED" | "ERROR";
+  errors: string[];
+}
+
+export async function importResidents(
+  ctx: TenantPropertyContext & { userId?: string },
+  input: ImportResidentsInput
+) {
+  const normalizedRows = input.rows.map((r) => ({
+    fullName: r.fullName.trim(),
+    phone: r.phone.trim(),
+    email: r.email.trim(),
+    emergencyName: r.emergencyName.trim(),
+    emergencyPhone: r.emergencyPhone.trim(),
+    idType: r.idType.trim().toUpperCase(),
+    idLast4: r.idLast4.trim().toUpperCase(),
+  }));
+
+  const candidatePhones = Array.from(
+    new Set(normalizedRows.map((r) => r.phone).filter((p) => p.length > 0))
+  );
+
+  const existingResidents =
+    candidatePhones.length > 0
+      ? await db.resident.findMany({
+          where: {
+            propertyId: ctx.propertyId,
+            phone: { in: candidatePhones },
+          },
+          select: { phone: true },
+        })
+      : [];
+
+  const existingPhoneSet = new Set(existingResidents.map((r) => r.phone));
+  const seenBatchPhones = new Set<string>();
+
+  const validRecords: CreateResidentInput[] = [];
+  const results: ResidentImportRowResult[] = [];
+
+  normalizedRows.forEach((raw, idx) => {
+    const rowNumber = idx + 1;
+    const errors: string[] = [];
+
+    const parsed = createResidentSchema.safeParse(raw);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        errors.push(issue.message);
+      }
+    }
+
+    if (raw.phone) {
+      if (existingPhoneSet.has(raw.phone)) {
+        errors.push("Phone number already exists in this property.");
+      } else if (seenBatchPhones.has(raw.phone)) {
+        errors.push("Duplicate phone number in this CSV file.");
+      }
+      seenBatchPhones.add(raw.phone);
+    }
+
+    if (errors.length > 0 || !parsed.success) {
+      results.push({
+        rowNumber,
+        ...raw,
+        status: "ERROR",
+        errors: Array.from(new Set(errors)),
+      });
+    } else {
+      validRecords.push(parsed.data);
+      results.push({
+        rowNumber,
+        ...raw,
+        status: "VALID",
+        errors: [],
+      });
+    }
+  });
+
+  if (input.mode === "commit" && validRecords.length > 0) {
+    await db.$transaction(async (tx) => {
+      await tx.resident.createMany({
+        data: validRecords.map((r) => ({
+          organizationId: ctx.organizationId,
+          propertyId: ctx.propertyId,
+          fullName: r.fullName,
+          phone: r.phone,
+          email: r.email || null,
+          emergencyName: r.emergencyName,
+          emergencyPhone: r.emergencyPhone,
+          idType: r.idType,
+          idLast4: r.idLast4.toUpperCase(),
+          status: "PENDING",
+        })),
+      });
+
+      if (ctx.userId) {
+        await tx.auditLog.create({
+          data: {
+            organizationId: ctx.organizationId,
+            propertyId: ctx.propertyId,
+            actorId: ctx.userId,
+            action: "RESIDENT_BULK_IMPORT",
+            entityType: "Resident",
+            entityId: ctx.propertyId,
+            after: {
+              createdCount: validRecords.length,
+              failedCount: results.length - validRecords.length,
+            },
+          },
+        });
+      }
+    });
+
+    for (const row of results) {
+      if (row.status === "VALID") {
+        row.status = "CREATED";
+      }
+    }
+  }
+
+  const failedCount = results.filter((r) => r.status === "ERROR").length;
+  const createdCount = input.mode === "commit" ? validRecords.length : 0;
+
+  return {
+    mode: input.mode,
+    totalCount: results.length,
+    validCount: validRecords.length,
+    failedCount,
+    createdCount,
+    results,
+  };
 }

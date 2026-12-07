@@ -2,8 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, Lock, Plus, Users } from "lucide-react";
-import { EmptyState, ErrorState, Money, StatusBadge, type StatusVariant } from "@/components/common";
+import { Download, Lock, Plus, Upload, Users } from "lucide-react";
+import {
+  EmptyState,
+  ErrorState,
+  Money,
+  StatusBadge,
+  type StatusVariant,
+} from "@/components/common";
 import { PageHeader } from "@/components/layout";
 import { useProperty } from "@/components/providers/AppProviders";
 import { Button } from "@/components/ui/button";
@@ -29,6 +35,7 @@ import { formatDateOnly } from "@/lib/dates";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useResidentsList } from "../hooks/use-residents";
 import type { ResidentsFilters, ResidentStatus } from "../types";
+import { ImportResidentsDialog } from "./ImportResidentsDialog";
 import { ResidentDialog } from "./ResidentDialog";
 
 const STATUS_VARIANTS: Record<ResidentStatus, { label: string; variant: StatusVariant }> = {
@@ -42,6 +49,7 @@ export function ResidentsList() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const filters: ResidentsFilters = {
     page: Number(searchParams.get("page") || "1"),
@@ -113,6 +121,16 @@ export function ResidentsList() {
         description="Manage resident profiles, active stays, check-ins, and bed transfers."
         actions={
           <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-[4px]"
+              disabled={!canAccessResidents}
+              onClick={() => setImportOpen(true)}
+            >
+              <Upload className="mr-1.5 h-4 w-4" />
+              Import CSV
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -270,6 +288,7 @@ export function ResidentsList() {
       )}
 
       <ResidentDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      <ImportResidentsDialog open={importOpen} onOpenChange={setImportOpen} />
     </div>
   );
 }

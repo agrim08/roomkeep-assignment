@@ -8,14 +8,12 @@ import { queryKeys } from "@/lib/query-keys";
 import type {
   CheckInInput,
   CreateResidentInput,
+  ImportResidentsInput,
   NoticeStayInput,
   TransferStayInput,
   UpdateResidentInput,
 } from "@/schemas/residents";
-import type {
-  FinalizeSettlementInput,
-  UpsertSettlementDraftInput,
-} from "@/schemas/settlements";
+import type { FinalizeSettlementInput, UpsertSettlementDraftInput } from "@/schemas/settlements";
 import {
   checkInApi,
   createResidentApi,
@@ -24,6 +22,7 @@ import {
   fetchResidents,
   fetchSettlementApi,
   finalizeSettlementApi,
+  importResidentsApi,
   recordNoticeApi,
   saveSettlementDraftApi,
   transferStayApi,
@@ -69,6 +68,24 @@ export function useCreateResident() {
     },
     onError: (err) => {
       toast.error(err instanceof ApiError ? err.message : "Could not add resident.");
+    },
+  });
+}
+
+export function useImportResidents() {
+  const queryClient = useQueryClient();
+  const { propertyId } = useProperty();
+  return useMutation({
+    mutationFn: (input: ImportResidentsInput) => importResidentsApi(input),
+    onSuccess: (res) => {
+      if (res.mode === "commit") {
+        toast.success(`Imported ${res.createdCount} resident${res.createdCount === 1 ? "" : "s"}`);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.residents.all(propertyId) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.auditLogs.all });
+      }
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.message : "Could not import CSV.");
     },
   });
 }

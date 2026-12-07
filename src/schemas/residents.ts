@@ -86,9 +86,29 @@ export const noticeStaySchema = z
     path: ["expectedExitDate"],
   });
 
+export const importResidentRowSchema = z.object({
+  fullName: z.string().default(""),
+  phone: z.string().default(""),
+  email: z.string().optional().default(""),
+  emergencyName: z.string().default(""),
+  emergencyPhone: z.string().default(""),
+  idType: z.string().default(""),
+  idLast4: z.string().default(""),
+});
+
+export const importResidentsSchema = z.object({
+  mode: z.enum(["preview", "commit"]).default("preview"),
+  rows: z
+    .array(importResidentRowSchema)
+    .min(1, "Include at least one resident row to import.")
+    .max(200, "Cannot import more than 200 residents at once."),
+});
+
 export type CreateResidentInput = z.infer<typeof createResidentSchema>;
 export type UpdateResidentInput = z.infer<typeof updateResidentSchema>;
 export type ListResidentsQuery = z.infer<typeof listResidentsQuerySchema>;
 export type CheckInInput = z.infer<typeof checkInSchema>;
 export type TransferStayInput = z.infer<typeof transferStaySchema>;
 export type NoticeStayInput = z.infer<typeof noticeStaySchema>;
+export type ImportResidentRowInput = z.infer<typeof importResidentRowSchema>;
+export type ImportResidentsInput = z.infer<typeof importResidentsSchema>;

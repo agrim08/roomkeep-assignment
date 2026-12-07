@@ -2,17 +2,16 @@ import { apiFetch, apiFetchList } from "@/lib/api-client";
 import type {
   CheckInInput,
   CreateResidentInput,
+  ImportResidentsInput,
   NoticeStayInput,
   TransferStayInput,
   UpdateResidentInput,
 } from "@/schemas/residents";
-import type {
-  FinalizeSettlementInput,
-  UpsertSettlementDraftInput,
-} from "@/schemas/settlements";
+import type { FinalizeSettlementInput, UpsertSettlementDraftInput } from "@/schemas/settlements";
 import type {
   FreeBedOption,
   ResidentDetailData,
+  ResidentImportResponse,
   ResidentListItem,
   ResidentsFilters,
   SettlementDetailsResponse,
@@ -67,6 +66,15 @@ export async function saveSettlementDraftApi(stayId: string, input: UpsertSettle
 
 export async function finalizeSettlementApi(stayId: string, input: FinalizeSettlementInput) {
   return apiFetch(`/api/v1/stays/${stayId}/settlement/finalize`, {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function importResidentsApi(
+  input: ImportResidentsInput
+): Promise<ResidentImportResponse> {
+  return apiFetch<ResidentImportResponse>("/api/v1/residents/import", {
     method: "POST",
     body: input,
   });

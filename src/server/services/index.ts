@@ -11,6 +11,7 @@ export { blockBed, createBed, listBeds, unblockBed, updateBed } from "./beds.ser
 export {
   createResident,
   getResidentById,
+  importResidents,
   listResidents,
   updateResident,
 } from "./residents.service";
