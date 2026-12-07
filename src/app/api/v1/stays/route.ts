@@ -12,6 +12,7 @@ export const POST = route({
         userId: ctx.user.id,
         organizationId: ctx.organizationId,
         propertyId: ctx.propertyId!,
+        userRole: ctx.user.role,
       },
       ctx.body
     );

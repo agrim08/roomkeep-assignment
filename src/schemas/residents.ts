@@ -1,33 +1,20 @@
 import { z } from "zod";
-import { parseDateOnly } from "@/lib/dates";
-
-const dateOnlySchema = z
-  .string()
-  .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format.")
-  .refine((val) => {
-    try {
-      parseDateOnly(val);
-      return true;
-    } catch {
-      return false;
-    }
-  }, "Invalid calendar date.");
+import {
+  MAX_BACKDATE_DAYS,
+  MAX_DEPOSIT_PAISE,
+  MAX_RENT_PAISE,
+  boundedDateSchema,
+  phoneSchema,
+} from "./common";
 
 export const ID_TYPES = ["PAN", "PASSPORT", "DL", "VOTER_ID", "OTHER"] as const;
 
 export const createResidentSchema = z.object({
   fullName: z.string().trim().min(2, "Full name is required.").max(120),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[0-9+\-\s]{8,15}$/, "Enter a valid phone number."),
-  email: z.string().trim().email("Enter a valid email.").optional().or(z.literal("")),
+  phone: phoneSchema,
+  email: z.string().trim().email("Enter a valid email.").max(120).optional().or(z.literal("")),
   emergencyName: z.string().trim().min(2, "Emergency contact name is required.").max(120),
-  emergencyPhone: z
-    .string()
-    .trim()
-    .regex(/^[0-9+\-\s]{8,15}$/, "Enter a valid emergency phone number."),
+  emergencyPhone: phoneSchema,
   idType: z.enum(ID_TYPES),
   idLast4: z
     .string()
@@ -47,22 +34,52 @@ export const listResidentsQuerySchema = z.object({
 export const checkInSchema = z.object({
   residentId: z.string().trim().min(1, "Resident is required."),
   bedId: z.string().trim().min(1, "Bed is required."),
-  startDate: dateOnlySchema,
-  monthlyRent: z.coerce.number().int().positive("Monthly rent must be greater than 0.").optional(),
-  depositAmount: z.coerce.number().int().min(0, "Deposit cannot be negative."),
+  startDate: boundedDateSchema({
+    minDaysOffset: -MAX_BACKDATE_DAYS,
+    maxDaysOffset: 30,
+    label: "Check-in date",
+  }),
+  monthlyRent: z.coerce
+    .number()
+    .int("Monthly rent must be an integer in paise.")
+    .positive("Monthly rent must be greater than 0.")
+    .max(MAX_RENT_PAISE, "Monthly rent cannot exceed ₹1,00,000.")
+    .optional(),
+  depositAmount: z.coerce
+    .number()
+    .int("Deposit must be an integer in paise.")
+    .min(0, "Deposit cannot be negative.")
+    .max(MAX_DEPOSIT_PAISE, "Security deposit cannot exceed ₹10,00,000."),
   depositMethod: z.enum(["CASH", "UPI", "BANK_TRANSFER"]).default("UPI"),
 });
 
 export const transferStaySchema = z.object({
   newBedId: z.string().trim().min(1, "Target bed is required."),
-  transferDate: dateOnlySchema,
-  monthlyRent: z.coerce.number().int().positive("Monthly rent must be greater than 0.").optional(),
+  transferDate: boundedDateSchema({
+    minDaysOffset: -MAX_BACKDATE_DAYS,
+    maxDaysOffset: 30,
+    label: "Transfer date",
+  }),
+  monthlyRent: z.coerce
+    .number()
+    .int("Monthly rent must be an integer in paise.")
+    .positive("Monthly rent must be greater than 0.")
+    .max(MAX_RENT_PAISE, "Monthly rent cannot exceed ₹1,00,000.")
+    .optional(),
 });
 
 export const noticeStaySchema = z
   .object({
-    noticeDate: dateOnlySchema,
-    expectedExitDate: dateOnlySchema,
+    noticeDate: boundedDateSchema({
+      minDaysOffset: -30,
+      maxDaysOffset: 30,
+      label: "Notice date",
+    }),
+    expectedExitDate: boundedDateSchema({
+      minDaysOffset: -30,
+      maxDaysOffset: 180,
+      label: "Expected exit date",
+    }),
   })
   .refine((data) => data.expectedExitDate >= data.noticeDate, {
     message: "Expected exit date cannot be before notice date.",

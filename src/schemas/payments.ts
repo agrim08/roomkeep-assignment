@@ -1,25 +1,20 @@
 import { z } from "zod";
-import { parseDateOnly } from "@/lib/dates";
-
-const dateOnlySchema = z
-  .string()
-  .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format.")
-  .refine((val) => {
-    try {
-      parseDateOnly(val);
-      return true;
-    } catch {
-      return false;
-    }
-  }, "Invalid calendar date.");
+import { MAX_BACKDATE_DAYS, MAX_PAYMENT_PAISE, boundedDateSchema } from "./common";
 
 export const recordPaymentSchema = z.object({
   residentId: z.string().trim().min(1, "Resident is required."),
-  amount: z.coerce.number().int().positive("Payment amount must be greater than 0."),
+  amount: z.coerce
+    .number()
+    .int("Payment amount must be an integer in paise.")
+    .positive("Payment amount must be greater than 0.")
+    .max(MAX_PAYMENT_PAISE, "Payment amount cannot exceed ₹10,00,000."),
   method: z.enum(["CASH", "UPI", "BANK_TRANSFER"]),
   reference: z.string().trim().max(100).optional(),
-  receivedOn: dateOnlySchema,
+  receivedOn: boundedDateSchema({
+    minDaysOffset: -MAX_BACKDATE_DAYS,
+    maxDaysOffset: 0,
+    label: "Payment date",
+  }),
   invoiceId: z.string().trim().optional(),
 });
 

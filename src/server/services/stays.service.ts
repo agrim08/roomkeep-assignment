@@ -5,21 +5,20 @@ import {
   Prisma,
   ResidentStatus,
   StayStatus,
+  type UserRole,
 } from "@prisma/client";
 import { addDays } from "@/lib/dates";
 import type { CheckInInput, NoticeStayInput, TransferStayInput } from "@/schemas/residents";
 import { db } from "@/server/db";
+import { assertBackdateAuthorized } from "@/server/http/backdate";
 import { ERROR_CODES } from "@/server/http/error-codes";
-import {
-  ConflictError,
-  NotFoundError,
-  UnprocessableError,
-} from "@/server/http/errors";
+import { ConflictError, NotFoundError, UnprocessableError } from "@/server/http/errors";
 
 export interface StayContext {
   userId: string;
   organizationId: string;
   propertyId: string;
+  userRole?: UserRole;
 }
 
 function toDbDate(dateStr: string): Date {
@@ -35,15 +34,19 @@ function mapStayConstraintError(error: unknown): never {
         "This resident already has an active stay."
       );
     }
-    throw new ConflictError(
-      ERROR_CODES.BED_OCCUPIED,
-      "Selected bed already has an active stay."
-    );
+    throw new ConflictError(ERROR_CODES.BED_OCCUPIED, "Selected bed already has an active stay.");
   }
   throw error;
 }
 
 export async function checkIn(ctx: StayContext, input: CheckInInput) {
+  assertBackdateAuthorized({
+    dateStr: input.startDate,
+    userRole: ctx.userRole,
+    fieldLabel: "Check-in date",
+    allowFuture: true,
+  });
+
   try {
     return await db.$transaction(async (tx) => {
       const resident = await tx.resident.findFirst({
@@ -138,6 +141,13 @@ export async function checkIn(ctx: StayContext, input: CheckInInput) {
 }
 
 export async function transferStay(ctx: StayContext, stayId: string, input: TransferStayInput) {
+  assertBackdateAuthorized({
+    dateStr: input.transferDate,
+    userRole: ctx.userRole,
+    fieldLabel: "Transfer date",
+    allowFuture: true,
+  });
+
   try {
     return await db.$transaction(async (tx) => {
       const currentStay = await tx.stay.findFirst({
@@ -253,6 +263,13 @@ export async function transferStay(ctx: StayContext, stayId: string, input: Tran
 }
 
 export async function recordNotice(ctx: StayContext, stayId: string, input: NoticeStayInput) {
+  assertBackdateAuthorized({
+    dateStr: input.noticeDate,
+    userRole: ctx.userRole,
+    fieldLabel: "Notice date",
+    allowFuture: true,
+  });
+
   const stay = await db.stay.findFirst({
     where: {
       id: stayId,

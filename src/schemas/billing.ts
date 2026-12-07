@@ -1,18 +1,16 @@
 import { z } from "zod";
+import { MAX_ADJUSTMENT_PAISE, billingRunPeriodSchema, periodFormatSchema } from "./common";
 
-export const periodSchema = z
-  .string()
-  .trim()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Period must be in YYYY-MM format.");
+export const periodSchema = periodFormatSchema;
 
 export const runBillingSchema = z.object({
-  period: periodSchema,
+  period: billingRunPeriodSchema,
 });
 
 export const listInvoicesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  period: periodSchema.optional(),
+  period: periodFormatSchema.optional(),
   residentId: z.string().trim().optional(),
   status: z.enum(["ISSUED", "PARTIALLY_PAID", "PAID", "VOID", "OVERDUE"]).optional(),
   q: z.string().trim().optional(),
@@ -22,7 +20,9 @@ export const adjustInvoiceSchema = z.object({
   description: z.string().trim().min(3, "Description is required.").max(200),
   amount: z.coerce
     .number()
-    .int()
+    .int("Adjustment amount must be an integer in paise.")
+    .min(-MAX_ADJUSTMENT_PAISE, "Adjustment cannot be less than -₹5,00,000.")
+    .max(MAX_ADJUSTMENT_PAISE, "Adjustment cannot exceed ₹5,00,000.")
     .refine((n) => n !== 0, "Adjustment amount cannot be zero."),
 });
 

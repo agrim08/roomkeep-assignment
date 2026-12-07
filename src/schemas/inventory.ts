@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_RENT_PAISE } from "./common";
 
 export const createPropertySchema = z.object({
   name: z.string().trim().min(2, "Property name is required.").max(120),
@@ -19,7 +20,11 @@ export const createRoomSchema = z.object({
   name: z.string().trim().min(1, "Room name is required.").max(40),
   floor: z.string().trim().min(1, "Floor is required.").max(20),
   type: z.string().trim().min(1, "Room type is required.").max(40),
-  monthlyRent: z.coerce.number().int().positive("Monthly rent must be greater than 0."),
+  monthlyRent: z.coerce
+    .number()
+    .int("Monthly rent must be an integer in paise.")
+    .positive("Monthly rent must be greater than 0.")
+    .max(MAX_RENT_PAISE, "Monthly rent cannot exceed ₹1,00,000."),
 });
 
 export const updateRoomSchema = createRoomSchema.partial();

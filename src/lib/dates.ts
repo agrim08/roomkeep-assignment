@@ -118,3 +118,16 @@ export function diffDaysInclusive(startStr: string, endStr: string): number {
   }
   return Math.round((endMs - startMs) / 86_400_000) + 1;
 }
+
+/**
+ * Adds a signed integer number of calendar months to a YYYY-MM period string.
+ */
+export function addMonths(period: string, deltaMonths: number): string {
+  if (!Number.isInteger(deltaMonths)) {
+    throw new Error(`Months offset must be an integer, received: ${deltaMonths}`);
+  }
+  const first = firstDayOfMonth(period);
+  const { year, month } = parseDateOnly(first);
+  const utc = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  return `${utc.getUTCFullYear()}-${pad2(utc.getUTCMonth() + 1)}`;
+}
