@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addDays, todayIST } from "@/lib/dates";
+import { addDays, addMonths, todayIST } from "@/lib/dates";
 import { ForbiddenError, UnprocessableError } from "@/server/http/errors";
 import {
   addInvoiceAdjustment,
@@ -236,5 +236,31 @@ describe("billing re-issue after void & backdating authorization", () => {
       `pay-backdate-owner-${Date.now()}`
     );
     expect(ownerPayment.payment.amount).toBe(1000);
+  });
+
+  it("handles concurrent runMonthlyBilling calls for the same period without duplicates or 500s", async () => {
+    const ownerCtx = { userId: ownerId, organizationId: orgId, propertyId };
+    const nextPeriod = addMonths(currentPeriod, 1);
+
+    const results = await Promise.all([
+      runMonthlyBilling(ownerCtx, { period: nextPeriod }),
+      runMonthlyBilling(ownerCtx, { period: nextPeriod }),
+      runMonthlyBilling(ownerCtx, { period: nextPeriod }),
+    ]);
+
+    const totalCreated = results.reduce((sum, r) => sum + r.created, 0);
+    const totalSkipped = results.reduce((sum, r) => sum + r.skipped, 0);
+
+    expect(totalCreated).toBe(1);
+    expect(totalSkipped).toBe(2);
+
+    const invoiceCount = await testDb.invoice.count({
+      where: {
+        residentId,
+        period: new Date(`${nextPeriod}-01T00:00:00.000Z`),
+        voidedAt: null,
+      },
+    });
+    expect(invoiceCount).toBe(1);
   });
 });
