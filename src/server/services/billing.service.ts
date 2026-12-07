@@ -1,15 +1,16 @@
-import { InvoiceLineKind, type Prisma } from "@prisma/client";
+import { InvoiceLineKind, Prisma } from "@prisma/client";
 import { addDays, firstDayOfMonth, lastDayOfMonth, todayIST } from "@/lib/dates";
 import { prorateStaySegment } from "@/lib/proration";
-import type {
-  AdjustInvoiceInput,
-  ListInvoicesQuery,
-  RunBillingInput,
-  VoidInvoiceInput,
+import {
+  type AdjustInvoiceInput,
+  type ListInvoicesQuery,
+  type RunBillingInput,
+  type VoidInvoiceInput,
+  runBillingSchema,
 } from "@/schemas/billing";
 import { db } from "@/server/db";
 import { ERROR_CODES } from "@/server/http/error-codes";
-import { ConflictError, NotFoundError } from "@/server/http/errors";
+import { ConflictError, NotFoundError, UnprocessableError } from "@/server/http/errors";
 
 export interface BillingContext {
   userId: string;
@@ -56,6 +57,14 @@ export function computeInvoiceAmounts(
 }
 
 export async function runMonthlyBilling(ctx: BillingContext, input: RunBillingInput) {
+  const parsed = runBillingSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new UnprocessableError(
+      ERROR_CODES.VALIDATION_ERROR,
+      parsed.error.issues[0]?.message ?? "Invalid billing period."
+    );
+  }
+
   const periodFirst = firstDayOfMonth(input.period);
   const periodLast = lastDayOfMonth(input.period);
   const periodDbDate = toDbDate(periodFirst);
@@ -101,21 +110,6 @@ export async function runMonthlyBilling(ctx: BillingContext, input: RunBillingIn
   const periodCompact = input.period.replace("-", "");
 
   for (const [residentId, residentStays] of staysByResident.entries()) {
-    const existingInvoice = await db.invoice.findUnique({
-      where: {
-        residentId_period: {
-          residentId,
-          period: periodDbDate,
-        },
-      },
-      select: { id: true },
-    });
-
-    if (existingInvoice) {
-      skipped += 1;
-      continue;
-    }
-
     const linesToCreate: {
       stayId: string;
       kind: InvoiceLineKind;
@@ -147,31 +141,106 @@ export async function runMonthlyBilling(ctx: BillingContext, input: RunBillingIn
       continue;
     }
 
-    await db.$transaction(async (tx) => {
-      const updatedProperty = await tx.property.update({
-        where: { id: property.id },
-        data: { invoiceSeq: { increment: 1 } },
-        select: { invoiceSeq: true },
-      });
+    try {
+      const result = await db.$transaction(
+        async (tx) => {
+          // Lock Resident row so concurrent billing runs / payments serialize credit allocation safely.
+          await tx.$queryRaw`
+            SELECT id FROM "Resident"
+            WHERE id = ${residentId} AND "propertyId" = ${ctx.propertyId}
+            FOR UPDATE
+          `;
 
-      const seqStr = String(updatedProperty.invoiceSeq).padStart(4, "0");
-      const invoiceNumber = `INV-${property.code}-${periodCompact}-${seqStr}`;
+          const existingInvoice = await tx.invoice.findFirst({
+            where: {
+              residentId,
+              period: periodDbDate,
+              voidedAt: null,
+            },
+            select: { id: true },
+          });
 
-      await tx.invoice.create({
-        data: {
-          propertyId: ctx.propertyId,
-          residentId,
-          period: periodDbDate,
-          number: invoiceNumber,
-          dueDate: dueDbDate,
-          lines: {
-            create: linesToCreate,
-          },
+          if (existingInvoice) {
+            return "SKIPPED" as const;
+          }
+
+          const updatedProperty = await tx.property.update({
+            where: { id: property.id },
+            data: { invoiceSeq: { increment: 1 } },
+            select: { invoiceSeq: true },
+          });
+
+          const seqStr = String(updatedProperty.invoiceSeq).padStart(4, "0");
+          const invoiceNumber = `INV-${property.code}-${periodCompact}-${seqStr}`;
+
+          const newInvoice = await tx.invoice.create({
+            data: {
+              propertyId: ctx.propertyId,
+              residentId,
+              period: periodDbDate,
+              number: invoiceNumber,
+              dueDate: dueDbDate,
+              lines: {
+                create: linesToCreate,
+              },
+            },
+            select: { id: true },
+          });
+
+          // Auto-apply any unallocated advance payment credit (FIFO by payment date).
+          const residentPayments = await tx.payment.findMany({
+            where: {
+              propertyId: ctx.propertyId,
+              residentId,
+              reversedAt: null,
+            },
+            orderBy: [{ receivedOn: "asc" }, { createdAt: "asc" }],
+            select: {
+              id: true,
+              amount: true,
+              allocations: { select: { amount: true } },
+            },
+          });
+
+          let invoiceRemaining = linesToCreate.reduce((sum, line) => sum + line.amount, 0);
+          const creditAllocations: { paymentId: string; invoiceId: string; amount: number }[] = [];
+
+          for (const pay of residentPayments) {
+            if (invoiceRemaining <= 0) break;
+            const allocatedSoFar = pay.allocations.reduce((sum, a) => sum + a.amount, 0);
+            const availableCredit = pay.amount - allocatedSoFar;
+            if (availableCredit <= 0) continue;
+
+            const take = Math.min(invoiceRemaining, availableCredit);
+            creditAllocations.push({
+              paymentId: pay.id,
+              invoiceId: newInvoice.id,
+              amount: take,
+            });
+            invoiceRemaining -= take;
+          }
+
+          if (creditAllocations.length > 0) {
+            await tx.paymentAllocation.createMany({ data: creditAllocations });
+          }
+
+          return "CREATED" as const;
         },
-      });
-    });
+        { maxWait: 10000, timeout: 15000 }
+      );
 
-    created += 1;
+      if (result === "CREATED") {
+        created += 1;
+      } else {
+        skipped += 1;
+      }
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        skipped += 1;
+        continue;
+      }
+      throw error;
+    }
   }
 
   await db.auditLog.create({
@@ -315,23 +384,48 @@ export async function addInvoiceAdjustment(
   invoiceId: string,
   input: AdjustInvoiceInput
 ) {
-  const invoice = await db.invoice.findFirst({
-    where: { id: invoiceId, propertyId: ctx.propertyId },
-    select: { id: true, voidedAt: true },
-  });
-
-  if (!invoice) {
-    throw new NotFoundError("Invoice not found.");
-  }
-
-  if (invoice.voidedAt) {
-    throw new ConflictError(
-      ERROR_CODES.INVOICE_VOIDED,
-      "Cannot adjust a voided invoice."
-    );
-  }
-
   return db.$transaction(async (tx) => {
+    const invoice = await tx.invoice.findFirst({
+      where: { id: invoiceId, propertyId: ctx.propertyId },
+      select: {
+        id: true,
+        dueDate: true,
+        voidedAt: true,
+        lines: { select: { amount: true } },
+        paymentAllocations: {
+          select: {
+            amount: true,
+            payment: { select: { reversedAt: true } },
+          },
+        },
+      },
+    });
+
+    if (!invoice) {
+      throw new NotFoundError("Invoice not found.");
+    }
+
+    if (invoice.voidedAt) {
+      throw new ConflictError(ERROR_CODES.INVOICE_VOIDED, "Cannot adjust a voided invoice.");
+    }
+
+    const { totalAmount, paidAmount } = computeInvoiceAmounts(invoice);
+    const nextTotal = totalAmount + input.amount;
+
+    if (nextTotal < 0) {
+      throw new UnprocessableError(
+        ERROR_CODES.VALIDATION_ERROR,
+        "Adjustment cannot reduce the invoice total below zero."
+      );
+    }
+
+    if (nextTotal < paidAmount) {
+      throw new UnprocessableError(
+        ERROR_CODES.VALIDATION_ERROR,
+        "Adjustment cannot reduce the invoice total below the amount already paid."
+      );
+    }
+
     const line = await tx.invoiceLine.create({
       data: {
         invoiceId: invoice.id,
@@ -357,11 +451,7 @@ export async function addInvoiceAdjustment(
   });
 }
 
-export async function voidInvoice(
-  ctx: BillingContext,
-  invoiceId: string,
-  input: VoidInvoiceInput
-) {
+export async function voidInvoice(ctx: BillingContext, invoiceId: string, input: VoidInvoiceInput) {
   const invoice = await db.invoice.findFirst({
     where: { id: invoiceId, propertyId: ctx.propertyId },
     include: {
@@ -382,9 +472,7 @@ export async function voidInvoice(
     throw new ConflictError(ERROR_CODES.INVOICE_VOIDED, "Invoice is already voided.");
   }
 
-  const hasActivePayments = invoice.paymentAllocations.some(
-    (a) => a.payment.reversedAt === null
-  );
+  const hasActivePayments = invoice.paymentAllocations.some((a) => a.payment.reversedAt === null);
   if (hasActivePayments) {
     throw new ConflictError(
       ERROR_CODES.INVALID_STATE_TRANSITION,

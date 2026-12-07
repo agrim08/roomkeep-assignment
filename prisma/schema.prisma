@@ -257,7 +257,7 @@ model Invoice {
   lines              InvoiceLine[]
   paymentAllocations PaymentAllocation[]
 
-  @@unique([residentId, period])
+  @@index([residentId, period])
   @@index([propertyId, period])
 }
 

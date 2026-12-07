@@ -1,5 +1,17 @@
 /* eslint-disable no-console */
-import { PrismaClient, UserRole, BedStatus, ResidentStatus, StayStatus, InvoiceLineKind, PaymentMethod, DepositEntryType, ComplaintPriority, ComplaintStatus, ComplaintEventType } from "@prisma/client";
+import {
+  PrismaClient,
+  UserRole,
+  BedStatus,
+  ResidentStatus,
+  StayStatus,
+  InvoiceLineKind,
+  PaymentMethod,
+  DepositEntryType,
+  ComplaintPriority,
+  ComplaintStatus,
+  ComplaintEventType,
+} from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -30,29 +42,189 @@ const ROOM_TEMPLATES: RoomTemplate[] = [
 ]; // 4*2 + 8*4 = 40 beds per property
 
 const SUNRISE_RESIDENTS = [
-  { fullName: "Aarav Sharma", phone: "9810112201", email: "resident@roomkeep.in", emergencyName: "Rajesh Sharma", emergencyPhone: "9810112200", idType: "PAN", idLast4: "4821" },
-  { fullName: "Vihaan Verma", phone: "9810112202", email: null, emergencyName: "Sunita Verma", emergencyPhone: "9810112209", idType: "PASSPORT", idLast4: "9102" },
-  { fullName: "Aditya Nair", phone: "9810112203", email: null, emergencyName: "Mohan Nair", emergencyPhone: "9810112210", idType: "DL", idLast4: "3318" },
-  { fullName: "Rohan Kulkarni", phone: "9810112204", email: null, emergencyName: "Prakash Kulkarni", emergencyPhone: "9810112211", idType: "PAN", idLast4: "7745" },
-  { fullName: "Kabir Malhotra", phone: "9810112205", email: null, emergencyName: "Deepak Malhotra", emergencyPhone: "9810112212", idType: "PAN", idLast4: "1190" },
-  { fullName: "Siddharth Joshi", phone: "9810112206", email: null, emergencyName: "Anil Joshi", emergencyPhone: "9810112213", idType: "DL", idLast4: "5543" },
-  { fullName: "Arjun Reddy", phone: "9810112207", email: null, emergencyName: "Venkat Reddy", emergencyPhone: "9810112214", idType: "PAN", idLast4: "6620" },
-  { fullName: "Karan Mehta", phone: "9810112208", email: null, emergencyName: "Suresh Mehta", emergencyPhone: "9810112215", idType: "VOTER_ID", idLast4: "8831" },
-  { fullName: "Nikhil Tiwari", phone: "9810112216", email: null, emergencyName: "Ramesh Tiwari", emergencyPhone: "9810112226", idType: "PAN", idLast4: "2044" },
-  { fullName: "Pranav Deshmukh", phone: "9810112217", email: null, emergencyName: "Ashok Deshmukh", emergencyPhone: "9810112227", idType: "DL", idLast4: "9912" },
-  { fullName: "Devansh Gupta", phone: "9810112218", email: null, emergencyName: "Manoj Gupta", emergencyPhone: "9810112228", idType: "PAN", idLast4: "3409" },
-  { fullName: "Harsh Vardhan", phone: "9810112219", email: null, emergencyName: "Vinod Vardhan", emergencyPhone: "9810112229", idType: "PAN", idLast4: "6172" },
+  {
+    fullName: "Aarav Sharma",
+    phone: "9810112201",
+    email: "resident@roomkeep.in",
+    emergencyName: "Rajesh Sharma",
+    emergencyPhone: "9810112200",
+    idType: "PAN",
+    idLast4: "4821",
+  },
+  {
+    fullName: "Vihaan Verma",
+    phone: "9810112202",
+    email: null,
+    emergencyName: "Sunita Verma",
+    emergencyPhone: "9810112209",
+    idType: "PASSPORT",
+    idLast4: "9102",
+  },
+  {
+    fullName: "Aditya Nair",
+    phone: "9810112203",
+    email: null,
+    emergencyName: "Mohan Nair",
+    emergencyPhone: "9810112210",
+    idType: "DL",
+    idLast4: "3318",
+  },
+  {
+    fullName: "Rohan Kulkarni",
+    phone: "9810112204",
+    email: null,
+    emergencyName: "Prakash Kulkarni",
+    emergencyPhone: "9810112211",
+    idType: "PAN",
+    idLast4: "7745",
+  },
+  {
+    fullName: "Kabir Malhotra",
+    phone: "9810112205",
+    email: null,
+    emergencyName: "Deepak Malhotra",
+    emergencyPhone: "9810112212",
+    idType: "PAN",
+    idLast4: "1190",
+  },
+  {
+    fullName: "Siddharth Joshi",
+    phone: "9810112206",
+    email: null,
+    emergencyName: "Anil Joshi",
+    emergencyPhone: "9810112213",
+    idType: "DL",
+    idLast4: "5543",
+  },
+  {
+    fullName: "Arjun Reddy",
+    phone: "9810112207",
+    email: null,
+    emergencyName: "Venkat Reddy",
+    emergencyPhone: "9810112214",
+    idType: "PAN",
+    idLast4: "6620",
+  },
+  {
+    fullName: "Karan Mehta",
+    phone: "9810112208",
+    email: null,
+    emergencyName: "Suresh Mehta",
+    emergencyPhone: "9810112215",
+    idType: "VOTER_ID",
+    idLast4: "8831",
+  },
+  {
+    fullName: "Nikhil Tiwari",
+    phone: "9810112216",
+    email: null,
+    emergencyName: "Ramesh Tiwari",
+    emergencyPhone: "9810112226",
+    idType: "PAN",
+    idLast4: "2044",
+  },
+  {
+    fullName: "Pranav Deshmukh",
+    phone: "9810112217",
+    email: null,
+    emergencyName: "Ashok Deshmukh",
+    emergencyPhone: "9810112227",
+    idType: "DL",
+    idLast4: "9912",
+  },
+  {
+    fullName: "Devansh Gupta",
+    phone: "9810112218",
+    email: null,
+    emergencyName: "Manoj Gupta",
+    emergencyPhone: "9810112228",
+    idType: "PAN",
+    idLast4: "3409",
+  },
+  {
+    fullName: "Harsh Vardhan",
+    phone: "9810112219",
+    email: null,
+    emergencyName: "Vinod Vardhan",
+    emergencyPhone: "9810112229",
+    idType: "PAN",
+    idLast4: "6172",
+  },
 ];
 
 const LAKEVIEW_RESIDENTS = [
-  { fullName: "Ananya Iyer", phone: "9820223301", email: "ananya.resident@roomkeep.in", emergencyName: "Karthik Iyer", emergencyPhone: "9820223310", idType: "PAN", idLast4: "1029" },
-  { fullName: "Diya Chatterjee", phone: "9820223302", email: null, emergencyName: "Subrata Chatterjee", emergencyPhone: "9820223311", idType: "PASSPORT", idLast4: "4481" },
-  { fullName: "Meera Krishnan", phone: "9820223303", email: null, emergencyName: "Lakshmi Krishnan", emergencyPhone: "9820223312", idType: "PAN", idLast4: "7390" },
-  { fullName: "Priya Chauhan", phone: "9820223304", email: null, emergencyName: "Mahendra Chauhan", emergencyPhone: "9820223313", idType: "DL", idLast4: "5814" },
-  { fullName: "Riya Sengupta", phone: "9820223305", email: null, emergencyName: "Amit Sengupta", emergencyPhone: "9820223314", idType: "PAN", idLast4: "2948" },
-  { fullName: "Kavya Menon", phone: "9820223306", email: null, emergencyName: "Sreekumar Menon", emergencyPhone: "9820223315", idType: "VOTER_ID", idLast4: "6637" },
-  { fullName: "Sneha Patil", phone: "9820223307", email: null, emergencyName: "Sanjay Patil", emergencyPhone: "9820223316", idType: "PAN", idLast4: "8152" },
-  { fullName: "Tanvi Bansal", phone: "9820223308", email: null, emergencyName: "Rakesh Bansal", emergencyPhone: "9820223317", idType: "PAN", idLast4: "9043" },
+  {
+    fullName: "Ananya Iyer",
+    phone: "9820223301",
+    email: "ananya.resident@roomkeep.in",
+    emergencyName: "Karthik Iyer",
+    emergencyPhone: "9820223310",
+    idType: "PAN",
+    idLast4: "1029",
+  },
+  {
+    fullName: "Diya Chatterjee",
+    phone: "9820223302",
+    email: null,
+    emergencyName: "Subrata Chatterjee",
+    emergencyPhone: "9820223311",
+    idType: "PASSPORT",
+    idLast4: "4481",
+  },
+  {
+    fullName: "Meera Krishnan",
+    phone: "9820223303",
+    email: null,
+    emergencyName: "Lakshmi Krishnan",
+    emergencyPhone: "9820223312",
+    idType: "PAN",
+    idLast4: "7390",
+  },
+  {
+    fullName: "Priya Chauhan",
+    phone: "9820223304",
+    email: null,
+    emergencyName: "Mahendra Chauhan",
+    emergencyPhone: "9820223313",
+    idType: "DL",
+    idLast4: "5814",
+  },
+  {
+    fullName: "Riya Sengupta",
+    phone: "9820223305",
+    email: null,
+    emergencyName: "Amit Sengupta",
+    emergencyPhone: "9820223314",
+    idType: "PAN",
+    idLast4: "2948",
+  },
+  {
+    fullName: "Kavya Menon",
+    phone: "9820223306",
+    email: null,
+    emergencyName: "Sreekumar Menon",
+    emergencyPhone: "9820223315",
+    idType: "VOTER_ID",
+    idLast4: "6637",
+  },
+  {
+    fullName: "Sneha Patil",
+    phone: "9820223307",
+    email: null,
+    emergencyName: "Sanjay Patil",
+    emergencyPhone: "9820223316",
+    idType: "PAN",
+    idLast4: "8152",
+  },
+  {
+    fullName: "Tanvi Bansal",
+    phone: "9820223308",
+    email: null,
+    emergencyName: "Rakesh Bansal",
+    emergencyPhone: "9820223317",
+    idType: "PAN",
+    idLast4: "9043",
+  },
 ];
 
 async function upsertPropertyWithBeds(
@@ -101,7 +273,11 @@ async function upsertPropertyWithBeds(
         },
       });
       if (!isBlocked) {
-        bedIds.push({ bedId: bed.id, monthlyRent: room.monthlyRent, label: `${room.name}/${label}` });
+        bedIds.push({
+          bedId: bed.id,
+          monthlyRent: room.monthlyRent,
+          label: `${room.name}/${label}`,
+        });
       }
     }
   }
@@ -118,8 +294,15 @@ async function seedPropertyResidentsAndBilling(params: {
   residentUserMap: Map<string, string>;
   recordedById: string;
 }) {
-  const { organizationId, propertyId, propertyCode, beds, residents, residentUserMap, recordedById } =
-    params;
+  const {
+    organizationId,
+    propertyId,
+    propertyCode,
+    beds,
+    residents,
+    residentUserMap,
+    recordedById,
+  } = params;
 
   const period = new Date("2026-12-01T00:00:00.000Z");
   const dueDate = new Date("2026-12-06T00:00:00.000Z");
@@ -129,7 +312,7 @@ async function seedPropertyResidentsAndBilling(params: {
 
   for (let i = 0; i < residents.length; i += 1) {
     const r = residents[i];
-    const userId = r.email ? residentUserMap.get(r.email) ?? null : null;
+    const userId = r.email ? (residentUserMap.get(r.email) ?? null) : null;
     const isPending = i === residents.length - 1; // keep last resident as PENDING for demo
 
     let resident = await prisma.resident.findFirst({
@@ -163,9 +346,16 @@ async function seedPropertyResidentsAndBilling(params: {
     });
 
     const bedChoice = beds[i];
-    const stay =
-      existingStay ??
-      (await prisma.stay.create({
+    let stay = existingStay;
+    if (!stay) {
+      const bedTaken = await prisma.stay.findFirst({
+        where: { bedId: bedChoice.bedId, status: StayStatus.ACTIVE },
+        select: { id: true },
+      });
+      if (bedTaken) {
+        continue;
+      }
+      stay = await prisma.stay.create({
         data: {
           residentId: resident.id,
           bedId: bedChoice.bedId,
@@ -175,7 +365,8 @@ async function seedPropertyResidentsAndBilling(params: {
           depositAmount: 1000000, // ₹10,000.00
           status: StayStatus.ACTIVE,
         },
-      }));
+      });
+    }
 
     const existingDeposit = await prisma.depositEntry.findFirst({
       where: { stayId: stay.id, type: DepositEntryType.COLLECTED },
@@ -196,25 +387,29 @@ async function seedPropertyResidentsAndBilling(params: {
     const invNumber = `INV-${propertyCode}-202612-${String(invIndex).padStart(4, "0")}`;
     invIndex += 1;
 
-    const invoice = await prisma.invoice.upsert({
-      where: { residentId_period: { residentId: resident.id, period } },
-      update: {},
-      create: {
-        propertyId,
-        residentId: resident.id,
-        period,
-        number: invNumber,
-        dueDate,
-        lines: {
-          create: {
-            stayId: stay.id,
-            kind: InvoiceLineKind.RENT,
-            description: `Monthly rent for Dec 2026 (${bedChoice.label})`,
-            amount: stay.monthlyRent,
+    const existingInvoice = await prisma.invoice.findFirst({
+      where: { residentId: resident.id, period, voidedAt: null },
+    });
+
+    const invoice =
+      existingInvoice ??
+      (await prisma.invoice.create({
+        data: {
+          propertyId,
+          residentId: resident.id,
+          period,
+          number: invNumber,
+          dueDate,
+          lines: {
+            create: {
+              stayId: stay.id,
+              kind: InvoiceLineKind.RENT,
+              description: `Monthly rent for Dec 2026 (${bedChoice.label})`,
+              amount: stay.monthlyRent,
+            },
           },
         },
-      },
-    });
+      }));
 
     // Seed full payment for first 4 residents, partial payment for next 2
     if (i < 6) {
@@ -250,16 +445,20 @@ async function seedPropertyResidentsAndBilling(params: {
       }
     }
   }
-  // Keep invoiceSeq and receiptSeq in sync with seeded records so new runs/payments never collide.
-  const [invoiceCount, paymentCount] = await Promise.all([
+  // Keep invoiceSeq and receiptSeq at least as high as seeded counts so new runs never collide.
+  const [propRow, invoiceCount, paymentCount] = await Promise.all([
+    prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { invoiceSeq: true, receiptSeq: true },
+    }),
     prisma.invoice.count({ where: { propertyId } }),
     prisma.payment.count({ where: { propertyId } }),
   ]);
   await prisma.property.update({
     where: { id: propertyId },
     data: {
-      invoiceSeq: invoiceCount,
-      receiptSeq: paymentCount,
+      invoiceSeq: Math.max(propRow?.invoiceSeq ?? 0, invoiceCount),
+      receiptSeq: Math.max(propRow?.receiptSeq ?? 0, paymentCount),
     },
   });
 }
@@ -300,7 +499,7 @@ async function main() {
   for (const u of staffUsers) {
     const user = await prisma.user.upsert({
       where: { email: u.email },
-      update: { name: u.name, role: u.role, isActive: true },
+      update: { name: u.name, role: u.role, passwordHash, isActive: true },
       create: {
         organizationId: org.id,
         email: u.email,
@@ -333,7 +532,7 @@ async function main() {
   for (const r of residentAccounts) {
     const user = await prisma.user.upsert({
       where: { email: r.email },
-      update: { name: r.name, role: UserRole.RESIDENT, isActive: true },
+      update: { name: r.name, role: UserRole.RESIDENT, passwordHash, isActive: true },
       create: {
         organizationId: org.id,
         email: r.email,
