@@ -108,15 +108,53 @@ export function ImportResidentsDialog({ open, onOpenChange }: ImportResidentsDia
       ["fullName", "phone", "email", "emergencyName", "emergencyPhone", "idType", "idLast4"],
       [
         [
-          "Ananya Iyer",
-          "9876501234",
-          "ananya@example.com",
-          "Ramesh Iyer",
-          "9876509999",
+          "Ritvik Nair",
+          "9830100001",
+          "ritvik.nair@example.com",
+          "Suresh Nair",
+          "9830109001",
           "PAN",
           "7821",
         ],
-        ["Kunal Shah", "9811122233", "", "Neeta Shah", "9811122244", "DL", "4410"],
+        [
+          "Tanvi Kulkarni",
+          "9830100002",
+          "tanvi.k@example.com",
+          "Madhav Kulkarni",
+          "9830109002",
+          "PASSPORT",
+          "4410",
+        ],
+        ["Samarth Bhat", "9830100003", "", "Kavita Bhat", "9830109003", "DL", "9032"],
+        [
+          "Nandini Rao",
+          "9830100004",
+          "nandini.rao@example.com",
+          "Prakash Rao",
+          "9830109004",
+          "VOTER_ID",
+          "5518",
+        ],
+      ]
+    );
+  }
+
+  function handleDownloadErrorSample() {
+    downloadCsv(
+      "residents-import-errors-sample.csv",
+      ["fullName", "phone", "email", "emergencyName", "emergencyPhone", "idType", "idLast4"],
+      [
+        [
+          "Aarush Sen",
+          "9830200001",
+          "aarush.sen@example.com",
+          "Debashish Sen",
+          "9830209001",
+          "PAN",
+          "8123",
+        ],
+        ["Duplicate Phone Row", "9830200001", "", "Guardian", "9830209002", "DL", "4567"],
+        ["Invalid Phone & ID", "--------", "bad-email", "Parent", "123", "PAN", "12"],
       ]
     );
   }
@@ -229,7 +267,8 @@ export function ImportResidentsDialog({ open, onOpenChange }: ImportResidentsDia
                   {fileName ? fileName : "Choose a CSV file to validate"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Columns: fullName, phone, email, emergencyName, emergencyPhone, idType, idLast4
+                  Columns: fullName, phone, email, emergencyName, emergencyPhone, idType (PAN /
+                  PASSPORT / DL / VOTER_ID / OTHER), idLast4
                 </p>
               </div>
             </div>
@@ -244,6 +283,16 @@ export function ImportResidentsDialog({ open, onOpenChange }: ImportResidentsDia
               >
                 <Download className="mr-1.5 h-3.5 w-3.5" />
                 Sample CSV
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-[4px]"
+                onClick={handleDownloadErrorSample}
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Test w/ errors CSV
               </Button>
               <Button
                 type="button"
