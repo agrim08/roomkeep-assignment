@@ -29,7 +29,7 @@ All seeded accounts share the password **`Password123!`** (and `/login` includes
 
 - **Multi-property isolation & RBAC:** Property switcher (`x-property-id`), per-request DB `isActive` check, role → permission policy map, `404` isolation across properties (including receipts on `/api/v1/payments/[id]`), and Next.js 16 `proxy.ts` route protection.
 - **Key-board occupancy board (`/rooms`):** Derived occupancy (`AVAILABLE` / `BLOCKED` on `Bed`; `OCCUPIED` derived from `ACTIVE` stays), physical vs. sellable capacity, URL-synced filters, and diagonal-hatched blocked beds.
-- **Residents & atomic stays (`/residents`, `/residents/[id]`):** Profile register, atomic check-in with deposit collection, atomic bed transfer, and notice recording. Single active stay per bed and per resident enforced by PostgreSQL partial unique indexes (`Stay_active_bed_unique`, `Stay_active_resident_unique`).
+- **Residents, atomic stays & CSV import (`/residents`, `/residents/[id]`):** Profile register, bulk resident CSV import with server-validated preview and downloadable error report CSV, atomic check-in with deposit collection, atomic bed transfer, and notice recording. Single active stay per bed and per resident enforced by PostgreSQL partial unique indexes (`Stay_active_bed_unique`, `Stay_active_resident_unique`).
 - **Prorated billing, re-billing & advance credit (`/billing`, `/payments`, `/receipts/[id]`):**
   - Integer paise math, half-up day proration per stay segment, and single-transaction batched `runMonthlyBilling` (`createManyAndReturn` + `Resident FOR UPDATE` locks).
   - Partial unique index on active invoices (`WHERE "voidedAt" IS NULL`) allowing clean re-billing after voiding a period, plus adjustment bounds preventing negative or below-paid invoice totals.
@@ -93,20 +93,21 @@ pnpm test
 pnpm build
 ```
 
-**Test coverage (65 tests across 10 suites):**
+**Test coverage (67 tests across 11 suites):**
 
 - **Unit tests (51 across 4 suites):**
   - `money.test.ts` (17) — paise conversion & INR formatting edge cases.
   - `dates.test.ts` (12) — IST `todayIST()`, leap-year calendar validation, day/month arithmetic.
   - `proration.test.ts` (16) — table-driven proration cases across 28/29/30/31-day months, leap Feb 2028, mid-month join/exit, same-day stay, and transfers.
   - `validation.test.ts` (6) — billing period range bounds, extreme date/money caps, phone digit validation, sliding-window rate limiter, and CSV formula injection escaping.
-- **Integration tests against real PostgreSQL (14 across 6 suites):**
+- **Integration tests against real PostgreSQL (16 across 7 suites):**
   - `isolation.test.ts` (2) — cross-property `404` isolation (`ADMIN` vs `OWNER`, including `GET /api/v1/payments/[id]`).
   - `concurrent-checkin.test.ts` (1) — 5 parallel `checkIn()` calls to one bed: 1 wins, 4 fail with `409 BED_OCCUPIED`.
   - `payments.test.ts` (2) — partial payments, advance credit auto-applied to future invoices, `Idempotency-Key` replay/mismatch (`409`), and concurrent payments (same & different `Idempotency-Key`).
   - `settlement.test.ts` (2) — `10,000 - 2,000 = 8,000` refundable, bed released, `409 SETTLEMENT_FINALIZED` on double finalize, and concurrent finalize serialization without duplicate refund entries.
   - `billing.test.ts` (5) — re-billing after invoice void, negative/below-paid adjustment rejection, period range guard, non-Owner backdating `403` guard, and **3 concurrent `runMonthlyBilling()` calls** (1 created, 2 skipped, zero duplicates).
   - `staff-audit.test.ts` (2) — Owner staff invite, cross-org property guard, property reassignment, revoke/restore access, and audit log filtering.
+  - `residents-import.test.ts` (2) — CSV parser (BOM, quoted commas/quotes), dry-run preview duplicate/validation detection, bulk commit of valid rows, and audit logging.
 
 ---
 
@@ -116,5 +117,5 @@ pnpm build
 - **No bed reservations or holds:** Check-in assigns an available bed immediately (`AVAILABLE` / `BLOCKED` states only).
 - **Issued invoices keep adjustments explicit:** Mid-month exits or transfers after an invoice is issued do not silently rewrite invoice history; the owner adds an `ADJUSTMENT` line or voids & re-bills.
 - **Print-view receipts:** Receipts render as print-styled pages (`/receipts/[id]`, printable to PDF via browser) rather than server-generated binary PDF attachments.
-- **ID metadata only & manual entry:** Stores KYC ID type + last 4 characters (no binary document uploads) and supports form-based resident onboarding rather than bulk CSV import.
+- **ID metadata only:** Stores KYC ID type + last 4 characters (binary document uploads/agreement signing are out of scope).
 - **Single currency (INR):** Multi-currency conversion is out of scope.
