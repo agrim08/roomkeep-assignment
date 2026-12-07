@@ -25,6 +25,25 @@ All seeded accounts share the password **`Password123!`** (and `/login` includes
 
 ---
 
+## Updates Since Initial Submission
+
+### What Was Added & Fixed
+
+- **Production reliability & isolation:** Automated build-time `prisma migrate deploy` + `db:seed` (`scripts/vercel-prepare.mjs`), cold-start DB retry in Auth.js `authorize()`, and property-scoped `GET /api/v1/payments/[id]` so staff cannot access another property's receipts.
+- **Concurrency & ledger invariants:** Added `SELECT ... FOR UPDATE` row locks + PostgreSQL partial unique indexes (`DepositEntry_active_refund_unique`, `Invoice_active_resident_period_unique`), batched single-transaction `runMonthlyBilling`, skipped redundant settlement draft saves, enabled re-billing after voiding an invoice, and replaced `422 OVERPAYMENT` with **advance payments** auto-applied FIFO to future invoices.
+- **Validation, rate limiting & security:** Bounded billing periods (`[todayMonth - 12, todayMonth + 1]`), added relative IST date limits + Owner-only backdating (`> 7` days requires `OWNER`), capped money inputs below `INT4`, tightened CSV formula escaping (`\t`/`\r`), added IP + per-email login rate limiting, and configured CSP/HSTS headers.
+- **Staff Invite/Revoke UI & Audit Log Viewer (`/staff`, `/audit-log`):** Owner-only staff creation, property assignment, immediate revocation/restoration, and searchable `before`/`after` audit trail inspection.
+- **Bulk Resident CSV Import (`/residents`):** Client/server preview validation, intra-CSV and DB duplicate detection, single-transaction import of valid rows, downloadable **Sample CSV** / **Test w/ errors CSV**, and downloadable **Error report CSV**.
+- **Expanded Verification:** Grew automated coverage from `49` tests (`7` suites) to **`67` tests (`11` suites)** covering parallel check-ins, parallel payments, parallel settlement finalization, parallel billing runs, validation bounds, staff/audit, and CSV import.
+
+### Intentionally Deferred PRD Items (3)
+
+- **Resident document upload & agreement (`FR-04`):** Omitted because Vercel serverless has no persistent local disk and no external object store (S3 / Vercel Blob) is provisioned for the demo.
+- **Automated late fees/discounts & binary PDF files (`FR-07`, `FR-08`):** Explicit `ADJUSTMENT` invoice lines and browser-printable receipts (`/receipts/[id]` → Save as PDF) already cover both workflows without heavy PDF libraries or scheduled penalty crons.
+- **Bed reservations or holds (`FR-03`):** Omitted to keep bed occupancy deterministic (`AVAILABLE` / `BLOCKED` vs. active `Stay` partial unique index) without temporary hold-expiry state.
+
+---
+
 ## Key Features Implemented
 
 - **Multi-property isolation & RBAC:** Property switcher (`x-property-id`), per-request DB `isActive` check, role → permission policy map, `404` isolation across properties (including receipts on `/api/v1/payments/[id]`), and Next.js 16 `proxy.ts` route protection.
