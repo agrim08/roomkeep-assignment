@@ -30,11 +30,7 @@ export {
   recordPayment,
   reversePayment,
 } from "./payments.service";
-export {
-  finalizeSettlement,
-  getSettlement,
-  upsertSettlementDraft,
-} from "./settlements.service";
+export { finalizeSettlement, getSettlement, upsertSettlementDraft } from "./settlements.service";
 export {
   addComplaintComment,
   assignComplaint,
@@ -52,3 +48,5 @@ export {
   reopenMyComplaint,
 } from "./portal.service";
 export { getDashboardSummary } from "./dashboard.service";
+export { inviteStaff, listStaff, updateStaffMember } from "./staff.service";
+export { listAuditLogs } from "./audit-logs.service";
